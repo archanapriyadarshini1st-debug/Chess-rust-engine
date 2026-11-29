@@ -312,8 +312,10 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     let in_check = pos.in_check();
     let orig_alpha = alpha;
     let q_pv = beta - alpha > 1;
-    if let Some((_mv, s, d, b)) = td.tt.probe(pos.hash) {
+    let mut tt_move = Move::NONE;
+    if let Some((mv, s, d, b)) = td.tt.probe(pos.hash) {
         let _ = d;
+        tt_move = mv;
         if !q_pv {
             let ts = from_tt(s, ply);
             if b == BOUND_EXACT
@@ -347,9 +349,10 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     if n == 0 {
         return if in_check { mated_in(ply) } else { stand };
     }
-    sort_moves(td, pos, &mut moves, n, Move::NONE, ply as usize);
+    sort_moves(td, pos, &mut moves, n, tt_move, ply as usize);
 
     let mut best = stand;
+    let mut best_move = Move::NONE;
     for i in 0..n {
         let mv = moves[i];
         if !in_check {
@@ -377,6 +380,7 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
         }
         if score > best {
             best = score;
+            best_move = mv;
             if score > alpha {
                 alpha = score;
                 if score >= beta {
@@ -392,7 +396,7 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     } else {
         BOUND_UPPER
     };
-    td.tt.store(pos.hash, Move::NONE, to_tt(best, ply), 0, qb);
+    td.tt.store(pos.hash, best_move, to_tt(best, ply), 0, qb);
     best
 }
 
