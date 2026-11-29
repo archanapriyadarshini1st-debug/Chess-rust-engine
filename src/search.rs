@@ -502,6 +502,23 @@ fn search(
         return eval;
     }
 
+    // Razoring: if static eval is far below alpha even after a qsearch, fail low.
+    if excluded.is_none()
+        && !is_pv
+        && !in_check
+        && depth <= params::razor_depth()
+        && eval + params::razor_margin() * depth < alpha
+        && eval.abs() < MATE_IN_MAX_LOCAL
+    {
+        let qs = qsearch(pos, td, alpha, beta, ply);
+        if td.time.stopped() {
+            return 0;
+        }
+        if qs < alpha {
+            return qs;
+        }
+    }
+
     // Null move pruning
     if excluded.is_none()
         && !is_pv

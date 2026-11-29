@@ -56,6 +56,9 @@ tunables! {
     rfp_margin,         "RfpMargin",          70,     20,   200,    6;
     rfp_improving,      "RfpImproving",       40,      0,   150,    5;
     rfp_depth,          "RfpDepth",            8,      3,    12,    1;
+    // --- razoring ---
+    razor_margin,       "RazorMargin",       200,     80,   400,   15;
+    razor_depth,        "RazorDepth",          3,      1,     5,    1;
     // --- null move pruning ---
     nmp_base,           "NmpBase",             3,      1,     6,    1;
     nmp_depth_div,      "NmpDepthDiv",         4,      2,    10,    1;
