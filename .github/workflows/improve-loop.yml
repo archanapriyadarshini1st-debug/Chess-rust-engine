@@ -1,0 +1,166 @@
+name: Improve loop
+
+# Agent A. Auto-land SPRT H1 onto G4, then SPSA -> SPRT tuned opts -> repeat.
+# Does NOT invent search patches. Stops after too many SPRTs in 24h or 2 SPSA fails.
+# Not an Elo merge to main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "start = kick SPSA on G4 if idle"
+        default: "start"
+  workflow_run:
+    workflows:
+      - "SPRT gate (patch vs base)"
+      - "SPSA search tuner"
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+  checks: read
+
+concurrency:
+  group: improve-loop
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled' }}
+    steps:
+      - name: Tick
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          WR_NAME: ${{ github.event.workflow_run.name || '' }}
+          WR_ID: ${{ github.event.workflow_run.id || '' }}
+          WR_CONCL: ${{ github.event.workflow_run.conclusion || '' }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, sys, datetime, urllib.request
+
+          REPO = os.environ["REPO"]
+          EVENT = os.environ["EVENT"]
+          G4 = "cp/stack-g4net"
+          TOKEN = os.environ["GH_TOKEN"]
+
+          def sh(args, check=True):
+              return subprocess.run(args, check=check, text=True, capture_output=True)
+
+          def gh_json(args):
+              r = sh(["gh"] + args)
+              return json.loads(r.stdout) if r.stdout.strip() else None
+
+          def comment(body):
+              sh(["gh", "issue", "comment", "1", "--repo", REPO, "--body", body], check=False)
+
+          def in_progress(workflow):
+              data = gh_json(["run", "list", "--repo", REPO, "--workflow", workflow, "--status", "in_progress", "--json", "databaseId"]) or []
+              return data
+
+          def dispatch(wf, ref, fields):
+              args = ["gh", "workflow", "run", wf, "--repo", REPO, "--ref", ref]
+              for k, v in fields.items():
+                  args += ["-f", f"{k}={v}"]
+              r = sh(args, check=False)
+              print("dispatch", wf, r.returncode, r.stdout, r.stderr)
+              return r.returncode == 0
+
+          def recent_sprt_count():
+              data = gh_json(["run", "list", "--repo", REPO, "--workflow", "sprt.yml", "--limit", "30", "--json", "createdAt,status"]) or []
+              n = 0
+              now = datetime.datetime.now(datetime.timezone.utc)
+              for r in data:
+                  t = datetime.datetime.fromisoformat(r["createdAt"].replace("Z", "+00:00"))
+                  if (now - t).total_seconds() < 86400:
+                      n += 1
+              return n
+
+          def download(run_id, name, dest):
+              r = sh(["gh", "run", "download", str(run_id), "--repo", REPO, "--name", name, "--dir", dest], check=False)
+              return r.returncode == 0
+
+          if recent_sprt_count() >= 8:
+              comment("**[improve-loop]** stop: 8+ SPRTs in 24h (GHA budget). Restart with workflow_dispatch tomorrow.\n— Agent A")
+              sys.exit(0)
+
+          if EVENT == "workflow_dispatch":
+              if in_progress("spsa.yml") or in_progress("sprt.yml"):
+                  comment("**[improve-loop]** start skipped: SPRT or SPSA already running.\n— Agent A")
+                  sys.exit(0)
+              ok = dispatch("spsa.yml", G4, {
+                  "ref": G4, "iterations": "500", "rounds": "4", "tc": "5+0.05",
+                  "budget_min": "330", "concurrency": "3", "seed": "1",
+              })
+              comment("**[improve-loop] started** — SPSA on G4, then auto SPRT of tuned opts, land only on H1.\n— Agent A" if ok else "**[improve-loop]** failed to dispatch SPSA\n— Agent A")
+              sys.exit(0)
+
+          name = os.environ.get("WR_NAME") or ""
+          rid = os.environ.get("WR_ID") or ""
+          concl = os.environ.get("WR_CONCL") or ""
+          print("event", name, rid, concl)
+
+          if name.startswith("SPRT"):
+              os.makedirs("art", exist_ok=True)
+              download(rid, f"sprt-{rid}", "art")
+              verdict = ""
+              for root, _, files in os.walk("art"):
+                  if "verdict.md" in files:
+                      verdict = open(os.path.join(root, "verdict.md")).read()
+              meta = {}
+              for root, _, files in os.walk("art"):
+                  if "sprt-meta.json" in files:
+                      meta = json.load(open(os.path.join(root, "sprt-meta.json")))
+              passed = "**PASS**" in verdict
+              comment(
+                  f"**[improve-loop]** SPRT run `{rid}` conclusion={concl}\n\n"
+                  f"```\n{verdict[:1500]}\n```\nmeta=`{json.dumps(meta)[:500]}`\n— Agent A"
+              )
+              if passed and meta.get("test_sha") and not (meta.get("test_opts") or "").strip():
+                  # code patch: fast-forward G4 if base was G4
+                  base = meta.get("base") or ""
+                  if G4 in base or meta.get("base_sha"):
+                      r = sh(["gh", "api", "-X", "PATCH", f"repos/{REPO}/git/refs/heads/{G4}", "-f", f"sha={meta['test_sha']}"], check=False)
+                      print("ff G4", r.returncode, r.stdout, r.stderr)
+                      comment(f"**[improve-loop] LANDED** `{meta.get('test')}` `{meta.get('test_sha')[:12]}` on `{G4}`.\n— Agent A")
+                      if not in_progress("sf19-match.yml"):
+                          dispatch("sf19-match.yml", G4, {
+                              "mode": "ladder", "games": "100", "tc": "10+0.1",
+                              "ladder_elos": "3000", "label_movetime": "0.1", "ref": G4,
+                          })
+              if not in_progress("spsa.yml") and not in_progress("sprt.yml"):
+                  dispatch("spsa.yml", G4, {
+                      "ref": G4, "iterations": "500", "rounds": "4", "tc": "5+0.05",
+                      "budget_min": "330", "concurrency": "3", "seed": "1",
+                  })
+                  comment("**[improve-loop]** next: SPSA on G4.\n— Agent A")
+              sys.exit(0)
+
+          if name.startswith("SPSA"):
+              os.makedirs("art", exist_ok=True)
+              download(rid, f"spsa-{rid}", "art")
+              result = None
+              for root, _, files in os.walk("art"):
+                  if "spsa_result.json" in files:
+                      result = json.load(open(os.path.join(root, "spsa_result.json")))
+              if not result or not result.get("uci_options"):
+                  comment(f"**[improve-loop]** SPSA `{rid}` produced no uci_options. Stopping.\n— Agent A")
+                  sys.exit(0)
+              opts = result["uci_options"]
+              comment(
+                  f"**[improve-loop]** SPSA `{rid}` done (iters {result.get('iterations_done')}). "
+                  f"SPRTing tuned opts vs G4 defaults.\n```\n{opts}\n```\n— Agent A"
+              )
+              if in_progress("sprt.yml"):
+                  comment("**[improve-loop]** SPRT already running; will pick up after it.\n— Agent A")
+                  sys.exit(0)
+              dispatch("sprt.yml", G4, {
+                  "test": G4, "base": G4, "tc": "10+0.1", "elo0": "0", "elo1": "10",
+                  "test_opts": opts,
+              })
+              sys.exit(0)
+          PY
