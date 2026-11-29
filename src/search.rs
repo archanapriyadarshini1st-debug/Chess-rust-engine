@@ -534,6 +534,57 @@ fn search(
         }
     }
 
+    // ProbCut: a reduced capture search vs a raised beta. If it still fails
+    // high the node is almost certainly a fail-high. Non-PV, depth>=5.
+    if excluded.is_none()
+        && !is_pv
+        && !in_check
+        && depth >= params::probcut_depth()
+        && eval.abs() < MATE_IN_MAX_LOCAL
+        && eval >= beta
+    {
+        let rbeta = (beta + params::probcut_margin()).min(MATE_IN_MAX_LOCAL);
+        let pdepth = depth - 4;
+        if pdepth >= 1 {
+            let mut caps = [Move::NONE; MAX_MOVES];
+            let cn = noisy_moves(pos, &mut caps);
+            sort_moves(td, pos, &mut caps, cn, tt_move, ply as usize);
+            let mut tried = 0;
+            for i in 0..cn {
+                let mv = caps[i];
+                if !see_ge(pos, mv, 0) {
+                    continue;
+                }
+                let mut np = *pos;
+                np.make(mv);
+                if np.was_illegal() {
+                    continue;
+                }
+                tried += 1;
+                if tried > 4 {
+                    break;
+                }
+                td.hash_hist.push(pos.hash);
+                td.stack_pc[ply as usize] = pos.piece_on(mv.from()).index() as u8;
+                td.stack_to[ply as usize] = mv.to().index() as u8;
+                td.ply_move[ply as usize] = mv;
+                let mut score = -qsearch(&np, td, -rbeta, -rbeta + 1, ply + 1);
+                if !td.time.stopped() && score >= rbeta {
+                    score = -search(
+                        &np, td, -rbeta, -rbeta + 1, pdepth, ply + 1, false, !cut_node, Move::NONE,
+                    );
+                }
+                td.hash_hist.pop();
+                if td.time.stopped() {
+                    return 0;
+                }
+                if score >= rbeta {
+                    return score;
+                }
+            }
+        }
+    }
+
     // Internal iterative reduction
     if excluded.is_none() && depth >= 4 && tt_move.is_none() {
         depth -= 1;

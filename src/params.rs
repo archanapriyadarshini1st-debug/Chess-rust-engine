@@ -71,9 +71,12 @@ tunables! {
     se_margin,          "SeMargin",           40,     10,   120,    5;
     // --- late move reductions (scale is x100: 45 == 0.45) ---
     lmr_scale,          "LmrScale",           45,     20,    90,    3;
-    lmr_hist_div,       "LmrHistDiv",       6000,   2000, 16000,  600;
+    lmr_hist_div,       "LmrHistDiv",       6000,  2000, 16000,  600;
     // --- aspiration windows ---
     asp_window,         "AspWindow",          25,      8,    80,    3;
+    // --- ProbCut (EXP-A, vs G4+badcap) ---
+    probcut_margin,     "ProbcutMargin",     180,     80,   400,   15;
+    probcut_depth,      "ProbcutDepth",        5,      3,     8,    1;
 }
 
 /// Set a tunable by its UCI name. Returns `false` if the name is unknown.
