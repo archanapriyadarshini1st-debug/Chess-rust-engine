@@ -170,10 +170,15 @@ fn score_move(td: &ThreadData, pos: &Position, mv: Move, tt_move: Move, ply: usi
             }
         };
         let attacker = pos.piece_on(mv.from()).ty();
-        let see_bonus = if see_ge(pos, mv, 0) { 1_000_000 } else { -500_000 };
+        let good = see_ge(pos, mv, 0);
         let pc = pos.piece_on(mv.from()).index();
         let ch = if pc < 12 { td.cap_hist[cap_idx(pc, mv.to().index(), victim.index())] as i32 / 8 } else { 0 };
-        return 2_000_000 + see_bonus + MVV_LVA[attacker.index()][victim.index()] + ch;
+        let mvv = MVV_LVA[attacker.index()][victim.index()] + ch;
+        // Losing captures after killers / counter / quiets (Stockfish / Reckless).
+        if !good {
+            return -1_000_000 + mvv;
+        }
+        return 3_000_000 + mvv;
     }
     if mv == td.killers[ply][0] {
         return 900_000;
