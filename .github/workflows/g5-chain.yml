@@ -1,4 +1,5 @@
 name: G5 chain - gen-5 net (G4-net self-play -> SF19-labelled -> cumulative data)
+# Agent A: resume G4 weights on G5 labels (lab_run). Gate must not skip.
 
 # Agent CN. EXP-G5 (experiments/EXP-G5-gen5-chain.md). Pre-registered. DERIVED MECHANICALLY from g4-chain.yml by a script
 # (every g4->g5, last-known-good CH->G4); the only logic additions are the two marked "G5:" below.
@@ -358,9 +359,11 @@ jobs:
           json.dump(rep, open("labelled.audit.json", "w"), indent=1); print(json.dumps(rep, indent=1))
           PY
           free -g | head -2
-      - name: Train (tools/nnue/train.py, unchanged)
+      - name: Train (resume G4 net on G5 labels, low LR)
         run: |
+          test -s g4net/net.bin || { echo "missing g4 net to resume"; ls -la g4net; exit 1; }
           python3 tools/nnue/train.py --data labelled.bin --out net.bin --lam ${{ needs.plan.outputs.lam }} \
+            --resume g4net/net.bin --lr 3e-4 \
             --minutes ${{ needs.plan.outputs.train_minutes }} > train.log 2>&1 || { echo "TRAINER FAILED:"; tail -n 40 train.log; exit 1; }
           grep -E "files|decoded|==|final|exported" train.log | tail -60
           test -s net.bin || { echo "no net.bin produced"; tail -n 40 train.log; exit 1; }
@@ -388,6 +391,7 @@ jobs:
 
   gate:
     needs: [plan, train]
+    if: ${{ always() && needs.train.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
