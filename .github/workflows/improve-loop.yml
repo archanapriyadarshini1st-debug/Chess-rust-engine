@@ -4,13 +4,19 @@ name: Improve loop
 # Does NOT invent search patches. No daily SPRT cap — loops until you cancel
 # or GitHub Actions minutes run out. One SPSA and one SPRT at a time.
 # Not an Elo merge to main.
+#
+# Chain uses workflow_dispatch handoff from sprt.yml / spsa.yml because
+# GITHUB_TOKEN-started runs do NOT fire on.workflow_run (GitHub recursion guard).
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "start = kick SPSA on G4 if idle"
+        description: "start | on_sprt | on_spsa"
         default: "start"
+      source_run_id:
+        description: "run id of the SPRT/SPSA that just finished (handoff)"
+        default: ""
   workflow_run:
     workflows:
       - "SPRT gate (patch vs base)"
@@ -36,6 +42,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           EVENT: ${{ github.event_name }}
+          ACTION: ${{ inputs.action || '' }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '' }}
           WR_NAME: ${{ github.event.workflow_run.name || '' }}
           WR_ID: ${{ github.event.workflow_run.id || '' }}
           WR_CONCL: ${{ github.event.workflow_run.conclusion || '' }}
@@ -46,6 +54,8 @@ jobs:
 
           REPO = os.environ["REPO"]
           EVENT = os.environ["EVENT"]
+          ACTION = (os.environ.get("ACTION") or "").strip()
+          SOURCE_RUN_ID = (os.environ.get("SOURCE_RUN_ID") or "").strip()
           G4 = "cp/stack-g4net"
           SPSA_ITERS = "500"
 
@@ -175,13 +185,18 @@ jobs:
               comment("**[improve-loop]** land failed `%s`: `%s`\n— Agent A" % (test_sha[:12], (r.stderr or "")[-300:]))
               return False
 
-          if EVENT == "workflow_dispatch":
+          name = os.environ.get("WR_NAME") or ""
+          rid = str(os.environ.get("WR_ID") or "")
+          concl = os.environ.get("WR_CONCL") or ""
+
+          if EVENT == "workflow_dispatch" and ACTION in ("on_sprt", "on_spsa") and SOURCE_RUN_ID:
+              name = "SPRT gate" if ACTION == "on_sprt" else "SPSA search tuner"
+              rid = SOURCE_RUN_ID
+              concl = "handoff"
+          elif EVENT == "workflow_dispatch":
               kick_spsa("1")
               sys.exit(0)
 
-          name = os.environ.get("WR_NAME") or ""
-          rid = os.environ.get("WR_ID") or ""
-          concl = os.environ.get("WR_CONCL") or ""
           print("event", name, rid, concl)
           seed = str(1 + (int(rid) % 97)) if rid.isdigit() else "1"
 
@@ -247,5 +262,5 @@ jobs:
               })
               sys.exit(0)
 
-          comment("**[improve-loop]** ignored event `%s` `%s`.\n— Agent A" % (name, rid))
+          comment("**[improve-loop]** ignored event `%s` `%s` action=`%s`.\n— Agent A" % (name, rid, ACTION))
           PY
