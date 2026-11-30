@@ -47,7 +47,7 @@ on:
 
 permissions:
   contents: read
-  actions: read
+  actions: write
 
 concurrency:
   group: spsa-${{ inputs.ref }}
@@ -172,3 +172,12 @@ jobs:
             spsa_result.json
             spsa.log
           retention-days: 30
+
+      # GITHUB_TOKEN runs do not fire on.workflow_run. Dispatch the loop ourselves.
+      - name: Handoff to improve-loop
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run improve-loop.yml --repo "${{ github.repository }}" --ref main \
+            -f action=on_spsa -f source_run_id="${{ github.run_id }}"

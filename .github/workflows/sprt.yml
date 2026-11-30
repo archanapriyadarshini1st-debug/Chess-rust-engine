@@ -54,6 +54,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: sprt-${{ inputs.test }}-${{ inputs.base }}
@@ -209,3 +210,12 @@ jobs:
           name: sprt-${{ github.run_id }}
           path: out/
           retention-days: 14
+
+      # GITHUB_TOKEN runs do not fire on.workflow_run. Dispatch the loop ourselves.
+      - name: Handoff to improve-loop
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run improve-loop.yml --repo "${{ github.repository }}" --ref main \
+            -f action=on_sprt -f source_run_id="${{ github.run_id }}"
