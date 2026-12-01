@@ -7,6 +7,8 @@ name: Improve loop
 #
 # Chain uses workflow_dispatch handoff from sprt.yml / spsa.yml because
 # GITHUB_TOKEN-started runs do NOT fire on.workflow_run (GitHub recursion guard).
+# A 6h job timeout is NOT a FAIL — retry the same SPRT. Incomplete SPSA resumes
+# even if the finishing run still looks in_progress.
 
 on:
   workflow_dispatch:
@@ -71,11 +73,13 @@ jobs:
           def comment(body):
               sh(["gh", "issue", "comment", "1", "--repo", REPO, "--body", body], check=False)
 
-          def busy(workflow):
+          def busy(workflow, ignore_ids=None):
+              ignore = set(str(x) for x in (ignore_ids or []) if x)
               for st in ("in_progress", "queued", "pending"):
                   data = gh_json(["run", "list", "--repo", REPO, "--workflow", workflow, "--status", st, "--json", "databaseId"]) or []
-                  if data:
-                      return True
+                  for row in data:
+                      if str(row.get("databaseId") or "") not in ignore:
+                          return True
               return False
 
           def dispatch(wf, ref, fields):
@@ -91,7 +95,7 @@ jobs:
               return r.returncode == 0
 
           def kick_spsa(seed="1", resume=""):
-              if busy("spsa.yml"):
+              if busy("spsa.yml", ignore_ids=[SOURCE_RUN_ID]):
                   comment("**[improve-loop]** SPSA already running — not stacking another.\n— Agent A")
                   return False
               fields = {
@@ -212,10 +216,23 @@ jobs:
                   if "sprt-meta.json" in files:
                       meta = json.load(open(os.path.join(root, "sprt-meta.json")))
               passed = "**PASS**" in verdict
+              failed = "**FAIL**" in verdict
               comment(
                   "**[improve-loop]** SPRT run `%s` conclusion=%s\n\n```\n%s\n```\nmeta=`%s`\n— Agent A"
                   % (rid, concl, verdict[:1500], json.dumps(meta)[:500])
               )
+              if not passed and not failed:
+                  test = meta.get("test") or G4
+                  base = meta.get("base") or G4
+                  opts = (meta.get("test_opts") or "").strip()
+                  tc = "5+0.05" if opts else (meta.get("tc") or "10+0.1")
+                  comment("**[improve-loop]** SPRT `%s` has no PASS/FAIL (timeout/cancel). Retrying the same gate, not a new SPSA.\n— Agent A" % rid)
+                  if not busy("sprt.yml", ignore_ids=[rid, SOURCE_RUN_ID]):
+                      fields = {"test": test, "base": base, "tc": tc, "elo0": "0", "elo1": "10"}
+                      if opts:
+                          fields["test_opts"] = opts
+                      dispatch("sprt.yml", G4, fields)
+                  sys.exit(0)
               test_opts = (meta.get("test_opts") or "").strip()
               if passed and not test_opts and meta.get("test_sha"):
                   if land_code(meta["test_sha"], meta.get("test") or ""):
@@ -250,14 +267,14 @@ jobs:
                   kick_spsa(seed)
                   sys.exit(0)
               comment(
-                  "**[improve-loop]** SPSA `%s` done (iters %s). SPRTing tuned opts vs G4 defaults.\n```\n%s\n```\n— Agent A"
+                  "**[improve-loop]** SPSA `%s` done (iters %s). SPRTing tuned opts vs G4 defaults @ 5+0.05 (6h cap).\n```\n%s\n```\n— Agent A"
                   % (rid, done, opts)
               )
-              if busy("sprt.yml"):
+              if busy("sprt.yml", ignore_ids=[rid, SOURCE_RUN_ID]):
                   comment("**[improve-loop]** SPRT already running; will pick up after it.\n— Agent A")
                   sys.exit(0)
               dispatch("sprt.yml", G4, {
-                  "test": G4, "base": G4, "tc": "10+0.1", "elo0": "0", "elo1": "10",
+                  "test": G4, "base": G4, "tc": "5+0.05", "elo0": "0", "elo1": "10",
                   "test_opts": opts,
               })
               sys.exit(0)
