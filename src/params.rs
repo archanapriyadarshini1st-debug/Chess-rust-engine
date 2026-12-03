@@ -53,25 +53,25 @@ macro_rules! tunables {
 tunables! {
     //  fn name            UCI name          default  min    max    step
     // --- reverse futility pruning ---
-    rfp_margin,         "RfpMargin",          68,     20,   200,    6;
-    rfp_improving,      "RfpImproving",       42,      0,   150,    5;
-    rfp_depth,          "RfpDepth",            6,      3,    12,    1;
+    rfp_margin,         "RfpMargin",          66,     20,   200,    6;
+    rfp_improving,      "RfpImproving",       43,      0,   150,    5;
+    rfp_depth,          "RfpDepth",            5,      3,    12,    1;
     // --- null move pruning ---
     nmp_base,           "NmpBase",             3,      1,     6,    1;
     nmp_depth_div,      "NmpDepthDiv",         4,      2,    10,    1;
     nmp_eval_div,       "NmpEvalDiv",        202,     60,   500,   20;
     // --- move-count / history / SEE / futility pruning ---
     lmp_base,           "LmpBase",             4,      2,    10,    1;
-    hist_prune,         "HistPrune",        2470,    500,  6000,  250;
+    hist_prune,         "HistPrune",        2475,    500,  6000,  250;
     see_quiet,          "SeeQuiet",           22,      5,    80,    4;
-    see_capture,        "SeeCapture",        97,     30,   250,   10;
-    futility_margin,    "FutilityMargin",    120,     40,   300,   10;
+    see_capture,        "SeeCapture",        96,     30,   250,   10;
+    futility_margin,    "FutilityMargin",    121,     40,   300,   10;
     futility_depth,     "FutilityDepth",       6,      2,    10,    1;
     // --- singular extension ---
-    se_margin,          "SeMargin",           37,     10,   120,    5;
+    se_margin,          "SeMargin",           36,     10,   120,    5;
     // --- late move reductions (scale is x100: 45 == 0.45) ---
-    lmr_scale,          "LmrScale",           44,     20,    90,    3;
-    lmr_hist_div,       "LmrHistDiv",       5870,   2000, 16000,  600;
+    lmr_scale,          "LmrScale",           43,     20,    90,    3;
+    lmr_hist_div,       "LmrHistDiv",       5847,   2000, 16000,  600;
     // --- aspiration windows ---
     asp_window,         "AspWindow",          23,      8,    80,    3;
 }
