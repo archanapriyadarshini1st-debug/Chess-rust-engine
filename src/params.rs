@@ -62,16 +62,16 @@ tunables! {
     nmp_eval_div,       "NmpEvalDiv",        202,     60,   500,   20;
     // --- move-count / history / SEE / futility pruning ---
     lmp_base,           "LmpBase",             4,      2,    10,    1;
-    hist_prune,         "HistPrune",        2475,    500,  6000,  250;
+    hist_prune,         "HistPrune",        2444,    500,  6000,  250;
     see_quiet,          "SeeQuiet",           22,      5,    80,    4;
-    see_capture,        "SeeCapture",        96,     30,   250,   10;
-    futility_margin,    "FutilityMargin",    121,     40,   300,   10;
+    see_capture,        "SeeCapture",        95,     30,   250,   10;
+    futility_margin,    "FutilityMargin",    122,     40,   300,   10;
     futility_depth,     "FutilityDepth",       6,      2,    10,    1;
     // --- singular extension ---
     se_margin,          "SeMargin",           36,     10,   120,    5;
     // --- late move reductions (scale is x100: 45 == 0.45) ---
     lmr_scale,          "LmrScale",           43,     20,    90,    3;
-    lmr_hist_div,       "LmrHistDiv",       5847,   2000, 16000,  600;
+    lmr_hist_div,       "LmrHistDiv",       5791,   2000, 16000,  600;
     // --- aspiration windows ---
     asp_window,         "AspWindow",          23,      8,    80,    3;
 }
