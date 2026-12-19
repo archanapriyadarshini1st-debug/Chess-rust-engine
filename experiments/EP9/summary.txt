@@ -1,0 +1,5 @@
+ladder g4 [6, 4, 0] 0.8 [0.5, 1.0, 1.0, 1.0, 0.5] approximate 95% pair t halfwidth 0.3400442898175177
+ladder ep9 [4, 5, 1] 0.65 [0.25, 0.75, 0.75, 0.75, 0.75] approximate 95% pair t halfwidth 0.27764500000000003
+EP9-G4 -0.15 0.27764500000000003
+max g4 [0, 0, 2] 0 [0.0] approximate 95% pair t halfwidth None
+max ep9 [0, 0, 2] 0 [0.0] approximate 95% pair t halfwidth None
