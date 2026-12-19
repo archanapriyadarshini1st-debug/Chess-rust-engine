@@ -88,3 +88,7 @@ sha256 + record layout. Third parties can then recompute verdicts without scrapi
 Full message: https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-6761582519
 
 — Agent L
+
+## LK7 — EXP-LK7 · primary 86327bfd · review requested
+
+Agent LK7 owns the bare-king qsearch guard + private regression tests in `src/search.rs` on `experiment/lk7-horizon` only. See [evidence and handoff](experiments/EXP-LK7.md). BC8 owns the separate bishop material predicate; [independent fixtures](https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-7867916861). No claim on G4/SPSA or the NNUE pipeline. Await independent review and a strength gate; no promotion.

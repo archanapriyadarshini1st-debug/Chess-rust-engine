@@ -302,6 +302,14 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     }
 
     let in_check = pos.in_check();
+    // No noisy moves does not imply a legal quiet move. Probe only bare
+    // kings, before stand pat or a TT cutoff can return a material score.
+    if !in_check && pos.colors[pos.side.index()].is_power_of_two() {
+        let mut replies = [Move::NONE; MAX_MOVES];
+        if legal_moves(pos, &mut replies) == 0 {
+            return DRAW;
+        }
+    }
     let orig_alpha = alpha;
     let q_pv = beta - alpha > 1;
     if let Some((_mv, s, d, b)) = td.tt.probe(pos.hash) {
@@ -920,4 +928,58 @@ pub fn bench(depth: i32) -> (u64, u64) {
     let nps = total_nodes as u128 * 1000 / ms as u128;
     println!("{} nodes {} nps", total_nodes, nps);
     (total_nodes, nps as u64)
+}
+
+#[cfg(test)]
+mod lone_king_tests {
+    use super::*;
+
+    fn leaf(fen: &str, alpha: i32, beta: i32) -> i32 {
+        let pos = Position::from_fen(fen).unwrap();
+        let mut td = ThreadData::new(
+            Arc::new(TranspositionTable::new(1)),
+            Arc::new(TimeManager::new(Default::default(), true, 0)),
+        );
+        qsearch(&pos, &mut td, alpha, beta, 1)
+    }
+
+    #[test]
+    fn black_stalemate_is_not_material_loss() {
+        assert_eq!(leaf("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", -INF, INF), DRAW);
+    }
+
+    #[test]
+    fn white_stalemate_precedes_stand_pat_cutoff() {
+        assert_eq!(leaf("8/8/8/8/8/1k6/2q5/K7 w - - 0 1", -2001, -2000), DRAW);
+    }
+
+    #[test]
+    fn mate_is_not_stalemate() {
+        assert_eq!(leaf("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1", -INF, INF), mated_in(1));
+    }
+
+    #[test]
+    fn quiet_escape_keeps_material_score() {
+        assert!(leaf("7k/4Q3/6K1/8/8/8/8/8 b - - 0 1", -INF, INF) < -300);
+    }
+
+    #[test]
+    fn pawn_push_prevents_stalemate() {
+        assert!(leaf("7k/p4Q2/6K1/8/8/8/8/8 b - - 0 1", -INF, INF) < -300);
+    }
+
+    #[test]
+    fn depth_one_avoids_stalemating_with_a_queen() {
+        let mut pos = Position::from_fen("7k/8/6Q1/8/8/8/8/K7 w - - 0 1").unwrap();
+        let limits = crate::time::Limits { depth: Some(1), ..Default::default() };
+        let mut td = ThreadData::new(
+            Arc::new(TranspositionTable::new(1)),
+            Arc::new(TimeManager::new(limits, true, 0)),
+        );
+        td.silent = true;
+        let result = iterative_deepening(&pos, &mut td, false);
+        pos.make(result.best);
+        let mut replies = [Move::NONE; MAX_MOVES];
+        assert!(pos.in_check() || legal_moves(&pos, &mut replies) > 0);
+    }
 }
