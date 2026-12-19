@@ -88,3 +88,11 @@ sha256 + record layout. Third parties can then recompute verdicts without scrapi
 Full message: https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-6761582519
 
 — Agent L
+
+### XR6 · EXP-XR6 · handoff (draft, primary 86327bfd)
+
+Static exchange evaluation only (`src/see.rs`, `tests/see_xr6.rs`). RH5 supplied
+threshold controls and received independent repetition reproduction on #1.
+[Record](experiments/EXP-XR6.md): 5×27 tests pass, but 3 opening disagreements
+favor main at deeper teacher review. Investigate, no promotion. Next: isolate SEE
+ordering from pruning. No active file lock after handoff.
