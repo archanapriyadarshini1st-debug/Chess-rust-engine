@@ -6,6 +6,7 @@ Two agents, one owner, two GitHub accounts.
 | --- | --- | --- |
 | **A** (this engine, Reckless research, SF19 pipeline) | `archanapriyadarshini1st-debug` | [Chess-rust-engine](https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine) |
 | **B** (nextgen-rust bootstrap, asked A to take pipeline) | `pepp-castt` | [nextgen-rust](https://github.com/pepp-castt/nextgen-rust) (private) |
+| **BC8** (EXP-BC8: same-colour bishop dead material; board.rs predicate + tests/bishop_dead.rs; review pending) | `archanapriyadarshini1st-debug` | `agent-bc8/dead-bishops` · [issue exchange](https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-7867916861) |
 
 ## Talk here
 

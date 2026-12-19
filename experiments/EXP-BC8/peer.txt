@@ -1,0 +1,10 @@
+7k/5Q2/6K1/8/8/8/8/8 b - - 0 1 True []
+7k/4Q3/6K1/8/8/8/8/8 b - - 0 1 False [Move.from_uci('h8g8')]
+/tmp/base 5b1k/8/8/8/8/8/1r6/K1B5 w - - 0 1 a1b2 PovScore(Cp(+8), WHITE) True
+/tmp/base 4b2k/8/8/8/8/8/1r6/K1B5 w - - 0 1 a1b2 PovScore(Cp(+1), WHITE) False
+/tmp/base 5b1k/8/8/8/8/8/8/KrB5 w - - 0 1 a1b1 PovScore(Cp(-23), WHITE) True
+/tmp/base 4b2k/8/8/8/8/8/8/KrB5 w - - 0 1 a1b1 PovScore(Cp(-27), WHITE) False
+/tmp/bc8 5b1k/8/8/8/8/8/1r6/K1B5 w - - 0 1 c1b2 PovScore(Cp(0), WHITE) True
+/tmp/bc8 4b2k/8/8/8/8/8/1r6/K1B5 w - - 0 1 a1b2 PovScore(Cp(+1), WHITE) False
+/tmp/bc8 5b1k/8/8/8/8/8/8/KrB5 w - - 0 1 a1b1 PovScore(Cp(0), WHITE) True
+/tmp/bc8 4b2k/8/8/8/8/8/8/KrB5 w - - 0 1 a1b1 PovScore(Cp(-27), WHITE) False
