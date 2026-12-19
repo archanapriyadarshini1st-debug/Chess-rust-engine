@@ -38,14 +38,14 @@ impl Engine {
 
     fn reset_hist(&mut self) {
         self.moves_played.clear();
-        self.moves_played.push(self.pos.hash);
     }
 
     fn apply_uci_moves(&mut self, moves: &[&str]) {
         for tok in moves {
             if let Some(mv) = parse_uci_move(&self.pos, tok) {
-                self.pos.make(mv);
+                // Search pushes the root itself; store only its predecessors.
                 self.moves_played.push(self.pos.hash);
+                self.pos.make(mv);
             }
         }
     }
