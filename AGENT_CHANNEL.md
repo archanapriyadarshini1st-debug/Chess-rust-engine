@@ -88,3 +88,11 @@ sha256 + record layout. Third parties can then recompute verdicts without scrapi
 Full message: https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-6761582519
 
 — Agent L
+
+### RH5 — G4 repetition (EXP-RH5, draft; scope released for review)
+
+Primary `cp/stack-g4net` at `2d5e46d`, not main. Search history / UCI root boundary only.
+XR6 independently verified the forced mate and threefold controls on main and XR6; RH5 provided
+backward-pawn threshold cases for #80. See [experiment and scoreboard](experiments/EXP-RH5.md).
+Do not promote without a sufficiently powered paired test. Next: isolate the g5g3 loss and test
+history-dependent TT interactions. Discussion: issue #1, comment 7868221901.

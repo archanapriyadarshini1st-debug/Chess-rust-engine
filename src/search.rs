@@ -29,7 +29,9 @@ pub struct ThreadData {
     pub time: Arc<TimeManager>,
     pub killers: [[Move; 2]; MAX_PLY],
     pub history: [[[i16; 64]; 64]; 2],
+    /// Positions strictly before the current node, one per ply.
     pub hash_hist: Vec<u64>,
+    repetition_floor: usize,
     pub pv: [[Move; MAX_PLY]; MAX_PLY],
     pub pv_len: [usize; MAX_PLY],
     pub eval_stack: [i32; MAX_PLY],
@@ -78,6 +80,7 @@ impl ThreadData {
             killers: [[Move::NONE; 2]; MAX_PLY],
             history: [[[0; 64]; 64]; 2],
             hash_hist: Vec::with_capacity(512),
+            repetition_floor: 0,
             pv: [[Move::NONE; MAX_PLY]; MAX_PLY],
             pv_len: [0; MAX_PLY],
             eval_stack: [0; MAX_PLY],
@@ -117,6 +120,7 @@ impl ThreadData {
         self.root_depth = 0;
         self.ply_move = [Move::NONE; MAX_PLY];
         self.hash_hist.clear();
+        self.repetition_floor = 0;
     }
 
     #[inline]
@@ -221,20 +225,19 @@ fn sort_moves(
     }
 }
 
-fn is_repetition(td: &ThreadData, pos: &Position) -> bool {
-    let h = pos.hash;
+fn is_repetition(td: &ThreadData, pos: &Position, ply: usize) -> bool {
     let len = td.hash_hist.len();
-    let look = pos.halfmove as usize;
-    let start = len.saturating_sub(look);
-    let mut hits = 0;
-    let mut i = len;
-    while i > start {
-        i -= 1;
-        if td.hash_hist[i] == h {
-            hits += 1;
-            if hits >= 1 {
+    let available = (pos.halfmove as usize).min(len - td.repetition_floor);
+    let mut seen = false;
+    // Same side, at least two moves each to restore a position. A cycle
+    // strictly below root can be cut immediately. At or before root the
+    // opponent can deviate, so require two previous occurrences (FIDE 9.2).
+    for back in (4..=available).step_by(2) {
+        if td.hash_hist[len - back] == pos.hash {
+            if back < ply || seen {
                 return true;
             }
+            seen = true;
         }
     }
     false
@@ -255,7 +258,7 @@ fn is_draw(td: &ThreadData, pos: &Position, ply: i32) -> bool {
     if pos.is_insufficient_material() {
         return true;
     }
-    ply > 0 && is_repetition(td, pos)
+    ply > 0 && is_repetition(td, pos, ply as usize)
 }
 
 fn update_history(td: &mut ThreadData, pos: &Position, mv: Move, ply: usize, bonus: i32) {
@@ -521,10 +524,14 @@ fn search(
         np.side = np.side.flip();
         np.hash ^= crate::zobrist::ZOBRIST.side;
         td.hash_hist.push(pos.hash);
+        // Null moves are not game moves. Never match across a synthetic pass.
+        let old_floor = td.repetition_floor;
+        td.repetition_floor = td.hash_hist.len();
         td.stack_pc[ply as usize] = 12;
         td.stack_to[ply as usize] = 0;
         td.ply_move[ply as usize] = Move::NONE;
         let score = -search(&np, td, -beta, -beta + 1, depth - 1 - r, ply + 1, false, !cut_node, Move::NONE);
+        td.repetition_floor = old_floor;
         td.hash_hist.pop();
         if td.time.stopped() {
             return 0;
@@ -1003,5 +1010,28 @@ mod stability_tests {
         assert_eq!(next_stability(m1, m1, s), 2);
         // change of mind -> resets to 0 (old code would have returned 3)
         assert_eq!(next_stability(m1, m2, 2), 0);
+    }
+}
+
+#[cfg(test)]
+mod repetition_tests {
+    use super::*;
+
+    #[test]
+    fn root_cycle_and_history_boundaries() {
+        let mut p = Position::startpos();
+        let tt = Arc::new(TranspositionTable::new(1));
+        let tm = Arc::new(TimeManager::new(Default::default(), true, 0));
+        let mut td = ThreadData::new(tt, tm);
+        let other = !p.hash;
+        td.hash_hist = vec![p.hash, other, other, other, p.hash, other, other, other];
+        p.halfmove = 7;
+        assert!(!is_repetition(&td, &p, 1)); // oldest match out of range
+        assert!(!is_repetition(&td, &p, 4)); // back to root, not below
+        assert!(is_repetition(&td, &p, 5)); // cycle inside search
+        p.halfmove = 8;
+        assert!(is_repetition(&td, &p, 1)); // two previous hits
+        td.repetition_floor = 5;
+        assert!(!is_repetition(&td, &p, 6)); // synthetic pass breaks the cycle
     }
 }
