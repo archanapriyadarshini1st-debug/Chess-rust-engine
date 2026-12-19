@@ -1,7 +1,7 @@
 //! Static Exchange Evaluation (SEE). Reckless, Stockfish and Viridithas all
 //! use SEE to prune losing captures in both search and quiescence (~60–80 Elo).
 
-use crate::attacks::{bishop_attacks, king_attacks, knight_attacks, pawn_attacks, rook_attacks};
+use crate::attacks::{bishop_attacks, king_attacks, knight_attacks, rook_attacks};
 use crate::board::Position;
 use crate::eval::SEE_VALUE;
 use crate::types::{Color, Move, PieceType, Square};
@@ -100,7 +100,8 @@ pub fn see_ge(pos: &Position, mv: Move, threshold: i32) -> bool {
         }
         attackers |= knight_attacks(to) & pos.pieces[PieceType::Knight.index()] & occ;
         attackers |= king_attacks(to) & pos.pieces[PieceType::King.index()] & occ;
-        attackers |= pawn_attacks(side.flip(), to) & pos.pieces[PieceType::Pawn.index()] & occ;
+        // attackers_to already included both colors of pawns with the correct
+        // direction. Vacating a square cannot uncover a new pawn attack.
         attackers &= occ;
 
         score = -score - 1 - SEE_VALUE[ty.index()];

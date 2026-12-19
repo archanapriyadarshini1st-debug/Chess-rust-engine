@@ -1,0 +1,22 @@
+   Compiling chess-rust-engine v0.1.0 (/tmp/ng)
+    Finished `release` profile [optimized] target(s) in 6.61s
+1 base
+553783 nodes 1896517 nps
+1 xr6
+565760 nodes 1836883 nps
+2 base
+553783 nodes 1864589 nps
+2 xr6
+565760 nodes 1735460 nps
+3 base
+553783 nodes 1780652 nps
+3 xr6
+565760 nodes 1861052 nps
+4 base
+553783 nodes 1809748 nps
+4 xr6
+565760 nodes 1801783 nps
+5 base
+553783 nodes 1909596 nps
+5 xr6
+565760 nodes 1757018 nps

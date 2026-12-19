@@ -1,0 +1,25 @@
+26 passed
+1 base
+553783 nodes 1890044 nps
+1 xr6
+565760 nodes 1937534 nps
+26 passed
+2 base
+553783 nodes 1943098 nps
+2 xr6
+565760 nodes 1937534 nps
+26 passed
+3 base
+553783 nodes 1877230 nps
+3 xr6
+565760 nodes 1917830 nps
+26 passed
+4 base
+553783 nodes 1496710 nps
+4 xr6
+565760 nodes 1873377 nps
+26 passed
+5 base
+553783 nodes 1916204 nps
+5 xr6
+565760 nodes 1848888 nps
