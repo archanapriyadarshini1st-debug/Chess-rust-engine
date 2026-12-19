@@ -1,0 +1,56 @@
+[Event "FR4 nodes"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "1"]
+[White "FR4"]
+[Black "SF19"]
+[Result "0-1"]
+[FEN "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"]
+[SetUp "1"]
+[TimeControl "-"]
+[Termination "CHECKMATE"]
+
+1. Ba4 Nf6 2. O-O Nxe4 3. Bxc6 dxc6 4. Re1 Nd6 5. Rxe5+ Be7 6. d4 O-O 7. Re1 Re8 8. Bf4 a5 9. h3 a4 10. c3 Bf8 11. Nbd2 Rxe1+ 12. Qxe1 Be6 13. a3 Qf6 14. Bg3 Qf5 15. Qd1 Qb5 16. Qc2 Bf5 17. Qc1 Qd3 18. Qf1 f6 19. Qxd3 Bxd3 20. Rc1 h5 21. c4 g5 22. Bh2 Re8 23. Rc3 Bf5 24. Re3 Kf7 25. Ne1 Rd8 26. b3 Ne8 27. bxa4 Rxd4 28. Nef3 Rd8 29. Nb3 g4 30. hxg4 hxg4 31. Nfd2 Bh6 32. Re2 Bd3 33. Re1 Bc2 34. Ne4 Bxb3 35. Nc5 Bxc4 36. Nxb7 Rd5 37. Rb1 Ba6 38. Bg3 Bf8 39. Bf4 Bxa3 40. Rb3 Be7 41. Rb1 Ng7 42. Bh6 Nf5 43. Bf4 Nd4 44. Bxc7 Ne2+ 45. Kh1 Kg6 46. Rb2 Rd7 47. Rb6 Rxc7 48. a5 g3 49. Rb3 Bd6 50. Rxg3+ Bxg3 51. fxg3 Rh7# 0-1
+
+[Event "FR4 nodes"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "2"]
+[White "SF19"]
+[Black "FR4"]
+[Result "1-0"]
+[FEN "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"]
+[SetUp "1"]
+[TimeControl "-"]
+[Termination "CHECKMATE"]
+
+1. Ba4 Be7 2. O-O Nf6 3. Re1 b5 4. Bb3 d6 5. c3 Bg4 6. d3 Na5 7. Bc2 c5 8. h3 Bh5 9. Nbd2 O-O 10. Nf1 Nd7 11. g4 Bg6 12. Ng3 Rb8 13. Kg2 Nc6 14. h4 f6 15. d4 cxd4 16. cxd4 exd4 17. Nxd4 Nxd4 18. Qxd4 Ne5 19. Nf5 Nxg4 20. h5 Bxh5 21. Bd1 Kh8 22. Kg3 Ne5 23. Bxh5 g6 24. Nxe7 gxh5 25. Nf5 Rg8+ 26. Kh3 Nf3 27. Qd1 Nxe1 28. Qxe1 Qe8 29. Qc3 Qg6 30. Qf3 Qg4+ 31. Qxg4 Rxg4 32. Bh6 Rxe4 33. Rc1 Rc4 34. Re1 Rc5 35. Nxd6 Rc6 36. Bf4 Ra8 37. Re7 b4 38. Rd7 b3 39. a3 h6 40. Bxh6 a5 41. Bg7+ Kg8 42. Bxf6 a4 43. f4 Rc1 44. Kh4 Rh1+ 45. Kg5 Rg1+ 46. Kh6 Rb8 47. Bg5 Re1 48. Rg7+ Kf8 49. Kh7 Rb7 50. Rxb7 h4 51. Rf7# 1-0
+
+[Event "FR4 nodes"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "3"]
+[White "G4"]
+[Black "SF19"]
+[Result "0-1"]
+[FEN "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"]
+[SetUp "1"]
+[TimeControl "-"]
+[Termination "CHECKMATE"]
+
+1. Ba4 Nf6 2. O-O Nxe4 3. Bxc6 dxc6 4. Re1 Nd6 5. Rxe5+ Be7 6. d4 O-O 7. Re1 Re8 8. Bf4 a5 9. h3 a4 10. c3 Bf8 11. Nbd2 Rxe1+ 12. Qxe1 Be6 13. a3 Qf6 14. Bg3 Qf5 15. Qd1 Qb5 16. Qc2 Bf5 17. Qc1 Qd3 18. Qf1 f6 19. Qxd3 Bxd3 20. Rc1 h5 21. c4 g5 22. Bh2 Re8 23. Rc3 Bf5 24. Re3 Kf7 25. Ne1 Rd8 26. b3 Ne8 27. bxa4 Rxd4 28. Nef3 Rd8 29. Nb3 g4 30. hxg4 hxg4 31. Nfd2 Bh6 32. Re2 Bd3 33. Re1 Bc2 34. Ne4 Bxb3 35. Nc5 Bxc4 36. Nxb7 Rd5 37. Rb1 Ba6 38. Bg3 Bf8 39. Bf4 Bxa3 40. Rb3 Be7 41. Rb1 Ng7 42. Bh6 Nf5 43. Bf4 Nd4 44. Bxc7 Ne2+ 45. Kh1 Kg6 46. Rb2 Rd7 47. Rb6 Rxc7 48. a5 g3 49. Rb3 Bd6 50. Rxg3+ Bxg3 51. fxg3 Rh7# 0-1
+
+[Event "FR4 nodes"]
+[Site "?"]
+[Date "????.??.??"]
+[Round "4"]
+[White "SF19"]
+[Black "G4"]
+[Result "1-0"]
+[FEN "r1bqkbnr/1ppp1ppp/p1n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"]
+[SetUp "1"]
+[TimeControl "-"]
+[Termination "CHECKMATE"]
+
+1. Ba4 Be7 2. O-O Nf6 3. Re1 b5 4. Bb3 d6 5. c3 Bg4 6. d3 Na5 7. Bc2 c5 8. h3 Bh5 9. Nbd2 O-O 10. Nf1 Nd7 11. g4 Bg6 12. Ng3 Rb8 13. Kg2 Nc6 14. h4 f6 15. d4 cxd4 16. cxd4 exd4 17. Nxd4 Nxd4 18. Qxd4 Ne5 19. Nf5 Nxg4 20. h5 Bxh5 21. Bd1 Kh8 22. Kg3 Ne5 23. Bxh5 g6 24. Nxe7 gxh5 25. Nf5 Rg8+ 26. Kh3 Nf3 27. Qd1 Nxe1 28. Qxe1 Qe8 29. Qc3 Qg6 30. Qf3 Qg4+ 31. Qxg4 Rxg4 32. Bh6 Rxe4 33. Rc1 Rc4 34. Re1 Rc5 35. Nxd6 Rc6 36. Bf4 Ra8 37. Re7 b4 38. Rd7 b3 39. a3 h6 40. Bxh6 a5 41. Bg7+ Kg8 42. Bxf6 a4 43. f4 Rc1 44. Kh4 Rh1+ 45. Kg5 Rg1+ 46. Kh6 Rb8 47. Bg5 Re1 48. Rg7+ Kf8 49. Kh7 Rb7 50. Rxb7 h4 51. Rf7# 1-0
+

@@ -42,6 +42,7 @@ pub struct TimeManager {
     pub infinite: bool,
     pub stop: AtomicBool,
     pub overhead_ms: u64,
+    pub(crate) game_clock_only: bool,
 }
 
 impl TimeManager {
@@ -89,6 +90,11 @@ impl TimeManager {
             infinite,
             stop: AtomicBool::new(false),
             overhead_ms,
+            game_clock_only: !infinite
+                && limits.movetime.is_none()
+                && limits.nodes.is_none()
+                && limits.depth.is_none()
+                && (if white { limits.wtime } else { limits.btime }).is_some(),
         }
     }
 

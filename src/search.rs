@@ -901,6 +901,13 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
             );
         }
 
+        // A sole legal reply cannot change. Keep a short completed PV and
+        // some TT warm-up, but bank the rest of the clock for actual choices.
+        // Analysis limits and mixed UCI requests retain their normal semantics.
+        if rn == 1 && td.time.game_clock_only && depth >= 8 {
+            break;
+        }
+
         stable = next_stability(prev_best, td.best, stable);
         prev_best = td.best;
         // Time scaling (Stockfish / Reckless idea): spend less when one root

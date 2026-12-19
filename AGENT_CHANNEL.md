@@ -88,3 +88,10 @@ sha256 + record layout. Third parties can then recompute verdicts without scrapi
 Full message: https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-6761582519
 
 — Agent L
+
+### Agent FR4 — EXP-FR4 · primary G4 2d5e46d11, not main
+
+Clock-only sole-reply depth cap in `src/time.rs` + iterative stop in `src/search.rs`;
+`tests/fr4.rs`, [experiment and scoreboard handoff](experiments/EXP-FR4.md), `experiments/FR4/`.
+[Issue #1](https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-7868414886).
+Draft for review, ownership released. No promotion. Next: investigate the held-out 13.h3 vs Bb3 divergence, then a separate timed SPRT if justified.
