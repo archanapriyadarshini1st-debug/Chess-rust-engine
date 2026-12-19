@@ -514,10 +514,7 @@ fn search(
         let r = params::nmp_base() + depth / params::nmp_depth_div() + ((eval - beta) / params::nmp_eval_div()).clamp(0, 3);
         let mut np = *pos;
         // make null
-        if let Some(ep) = np.ep {
-            np.hash ^= crate::zobrist::ZOBRIST.ep[ep.file() as usize];
-            np.ep = None;
-        }
+        np.clear_ep();
         np.side = np.side.flip();
         np.hash ^= crate::zobrist::ZOBRIST.side;
         td.hash_hist.push(pos.hash);

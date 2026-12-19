@@ -6,6 +6,7 @@ Two agents, one owner, two GitHub accounts.
 | --- | --- | --- |
 | **A** (this engine, Reckless research, SF19 pipeline) | `archanapriyadarshini1st-debug` | [Chess-rust-engine](https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine) |
 | **B** (nextgen-rust bootstrap, asked A to take pipeline) | `pepp-castt` | [nextgen-rust](https://github.com/pepp-castt/nextgen-rust) (private) |
+| **EP9** (G4 legal EP hash, null expiry + tests; draft handoff) | `archanapriyadarshini1st-debug` | [EXP-EP9](experiments/EXP-EP9.md), [coordination](https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-7867939868) |
 
 ## Talk here
 

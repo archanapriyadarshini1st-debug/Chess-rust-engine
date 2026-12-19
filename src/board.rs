@@ -36,6 +36,7 @@ pub struct Position {
     pub side: Color,
     pub castling: u8,
     pub ep: Option<Square>,
+    ep_hashed: bool,
     pub halfmove: u16,
     pub fullmove: u16,
     pub hash: u64,
@@ -50,6 +51,7 @@ impl Position {
             side: Color::White,
             castling: 0,
             ep: None,
+            ep_hashed: false,
             halfmove: 0,
             fullmove: 1,
             hash: 0,
@@ -167,7 +169,7 @@ impl Position {
 
         let ep = parts.next()?;
         if ep.as_bytes() != b"-" {
-            pos.ep = Some(Square::from_uci(ep)?);
+            pos.set_ep(Square::from_uci(ep)?, pos.side);
         }
 
         if let Some(hm) = parts.next() {
@@ -178,13 +180,48 @@ impl Position {
         }
 
         pos.hash ^= ZOBRIST.castle[pos.castling as usize];
-        if let Some(ep) = pos.ep {
-            pos.hash ^= ZOBRIST.ep[ep.file() as usize];
-        }
         if pos.side == Color::Black {
             pos.hash ^= ZOBRIST.side;
         }
         Some(pos)
+    }
+
+    // FIDE 9.2.3: keep the raw FEN field, but only a legal capture changes
+    // position identity. On a double push the side has not yet flipped.
+    fn set_ep(&mut self, ep: Square, capturer: Color) {
+        self.ep = Some(ep);
+        let enemy = capturer.flip();
+        let mut sources = pawn_attacks(enemy, ep) & self.bb(capturer, PieceType::Pawn);
+        if sources == 0 || self.bb(capturer, PieceType::King) == 0 {
+            return;
+        }
+        let victim = Square(ep.0 ^ 8).bb();
+        if self.bb(enemy, PieceType::Pawn) & victim == 0 || self.occ() & ep.bb() != 0 {
+            return;
+        }
+        let king = self.king_sq(capturer);
+        while sources != 0 {
+            let from = 1u64 << sources.trailing_zeros();
+            sources &= sources - 1;
+            // Vacate BOTH pawns (horizontal discovery). attackers_to uses
+            // the original pawn bitboard, so exclude the captured checker.
+            let occ = (self.occ() & !(victim | from)) | ep.bb();
+            if self.attackers_to(king, occ, enemy) & !victim == 0 {
+                self.ep_hashed = true;
+                self.hash ^= ZOBRIST.ep[ep.file() as usize];
+                break;
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn clear_ep(&mut self) {
+        if let Some(ep) = self.ep.take() {
+            if self.ep_hashed {
+                self.hash ^= ZOBRIST.ep[ep.file() as usize];
+                self.ep_hashed = false;
+            }
+        }
     }
 
     pub fn to_fen(&self) -> String {
@@ -285,10 +322,7 @@ impl Position {
         let us = self.side;
         let piece = self.take(from);
 
-        if let Some(ep) = self.ep {
-            self.hash ^= ZOBRIST.ep[ep.file() as usize];
-            self.ep = None;
-        }
+        self.clear_ep();
 
         self.halfmove += 1;
         if piece.ty() == PieceType::Pawn {
@@ -343,8 +377,7 @@ impl Position {
             } else {
                 from.0 - 8
             });
-            self.ep = Some(ep);
-            self.hash ^= ZOBRIST.ep[ep.file() as usize];
+            self.set_ep(ep, us.flip());
         }
 
         let old_c = self.castling;
