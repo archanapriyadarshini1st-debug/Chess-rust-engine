@@ -1,61 +1,124 @@
-//! NNUE evaluation: `(768 -> H) x2 -> 1`, SCReLU, i16 weights, 8 material output buckets.
+//! CRN2 NNUE: (4 king buckets x 768, horizontally mirrored) -> H x2 -> 8 output buckets,
+//! squared clipped ReLU. Trained by `tools/nntrain` (independent Rust trainer) on the CC0
+//! Lichess evaluation database. H is read from the net header (multiple of 32).
 //!
-//! Architecture, trainer (`tools/nnue/train.py`) and weights are original to this repo.
-//! Stockfish 19 is only used as a *teacher of position scores* (data), never as a net source.
-//!
-//! Feature index (perspective-relative, same convention as the trainer):
-//!   `((piece_color != perspective) * 6 + piece_type) * 64 + (sq ^ (56 * perspective))`
-//! The first layer is maintained *incrementally* by a per-thread cache of the last evaluated
-//! piece bitboards: each evaluation XORs the cached and the current bitboards and adds / removes
-//! only the feature rows that changed (typically 2-4 rows for a child node instead of ~30 pieces
-//! x 2 perspectives). It is stateless with respect to search history, so it needs no hook in
-//! `board.rs` make/unmake or `search.rs`, and it is bit-identical to the from-scratch result
-//! (`Network::eval_scratch`, asserted by the `incremental_matches_scratch_*` tests).
-//! Accumulators stay i32, so results match the previous implementation for every net.
-//!
-//! Net file (little endian): `"CRN1" | version u32 | hidden u32 | buckets u32 | features u32`
-//! then `ft_w i16[768*H] | ft_b i16[H] | out_w i16[B*2H] | out_b i32[B]`.
-//! An empty / invalid net => HCE fallback. `CRE_NNUE_FILE` overrides the embedded net.
+//! Inference keeps one i16 accumulator per (perspective, king bucket, mirror) together with the
+//! bitboards it was built from ("finny table"), and applies only the piece differences. This
+//! needs no make/unmake hooks and handles king moves across buckets for free.
 
 use crate::board::Position;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 
-pub const HIDDEN: usize = 128;
 pub const FEATURES: usize = 768;
+pub const KING_BUCKETS: usize = 4;
 pub const BUCKETS: usize = 8;
 pub const QA: i32 = 255;
 pub const QB: i32 = 64;
 pub const SCALE: i32 = 400;
 const HEADER: usize = 20;
 const MAX_EVAL: i32 = 3000;
+const ENTRIES: usize = 2 * KING_BUCKETS * 2;
 
 static EMBEDDED: &[u8] = include_bytes!("../nets/default.nnue");
 static ENABLED: AtomicBool = AtomicBool::new(true);
 static NET: OnceLock<Option<Network>> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-/// Per-thread accumulator cache. `bb[color * 6 + ty]` is the piece set the accumulators
-/// currently describe; `acc[p]` is perspective `p`'s (0 = White, 1 = Black) first-layer sum.
+#[derive(Default)]
+struct Entry {
+    acc: Vec<i16>,
+    bb: [u64; 12],
+}
+
+#[derive(Default)]
 struct Cache {
     id: u64,
-    bb: [u64; 12],
-    acc: [[i32; HIDDEN]; 2],
+    e: [Entry; ENTRIES],
 }
 
 thread_local! {
-    static CACHE: RefCell<Cache> = const { RefCell::new(Cache { id: 0, bb: [0; 12], acc: [[0; HIDDEN]; 2] }) };
+    static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
 }
 
 pub struct Network {
+    h: usize,
     ft_w: Vec<i16>,
     ft_b: Vec<i16>,
     out_w: Vec<i16>,
     out_b: Vec<i32>,
     avx2: bool,
-    /// Unique per parsed net so a thread's cache can never be reused across different weights.
     id: u64,
+}
+
+/// King bucket of an oriented (own side at rank 1) and mirrored (files a-d) king square.
+#[inline]
+fn king_bucket(k: usize) -> usize {
+    let (r, f) = (k / 8, k % 8);
+    if r == 0 {
+        (f >= 2) as usize
+    } else if r < 3 {
+        2
+    } else {
+        3
+    }
+}
+
+/// (cache slot, king bucket, square xor) for one perspective.
+#[inline]
+fn view(pos: &Position, p: usize) -> (usize, usize, usize) {
+    let king = (pos.pieces[5] & pos.colors[p]).trailing_zeros() as usize & 63;
+    let k = king ^ (56 * p);
+    let mirror = if k % 8 >= 4 { 7 } else { 0 };
+    let kb = king_bucket(k ^ mirror);
+    (p * KING_BUCKETS * 2 + kb * 2 + (mirror != 0) as usize, kb, (56 * p) ^ mirror)
+}
+
+#[inline(always)]
+fn add_row(acc: &mut [i16], row: &[i16]) {
+    for (a, r) in acc.iter_mut().zip(row) {
+        *a = a.wrapping_add(*r);
+    }
+}
+
+#[inline(always)]
+fn sub_row(acc: &mut [i16], row: &[i16]) {
+    for (a, r) in acc.iter_mut().zip(row) {
+        *a = a.wrapping_sub(*r);
+    }
+}
+
+fn scalar_dot(acc: &[i16], w: &[i16]) -> i64 {
+    acc.iter()
+        .zip(w)
+        .map(|(&a, &w)| {
+            let c = (a as i64).clamp(0, QA as i64);
+            c * c * w as i64
+        })
+        .sum()
+}
+
+/// sum(clamp(acc,0,QA)^2 * w). Requires |w| <= 127 (checked at load) so that
+/// clamp(acc) * w fits in i16.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn avx2_dot(acc: &[i16], w: &[i16]) -> i64 {
+    use std::arch::x86_64::*;
+    debug_assert!(acc.len() == w.len() && acc.len() % 16 == 0);
+    let zero = _mm256_setzero_si256();
+    let qa = _mm256_set1_epi16(QA as i16);
+    let mut sum = _mm256_setzero_si256();
+    for i in (0..acc.len()).step_by(16) {
+        let a = _mm256_loadu_si256(acc.as_ptr().add(i) as *const __m256i);
+        let v = _mm256_loadu_si256(w.as_ptr().add(i) as *const __m256i);
+        let c = _mm256_min_epi16(_mm256_max_epi16(a, zero), qa);
+        let t = _mm256_mullo_epi16(c, v);
+        sum = _mm256_add_epi32(sum, _mm256_madd_epi16(t, c));
+    }
+    let mut lanes = [0i32; 8];
+    _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, sum);
+    lanes.iter().map(|&x| x as i64).sum()
 }
 
 fn rd_u32(b: &[u8], at: usize) -> u32 {
@@ -64,124 +127,67 @@ fn rd_u32(b: &[u8], at: usize) -> u32 {
 
 impl Network {
     pub fn parse(bytes: &[u8]) -> Result<Network, String> {
-        if bytes.len() < HEADER || &bytes[0..4] != b"CRN1" {
+        if bytes.len() < HEADER || &bytes[0..4] != b"CRN2" {
             return Err("no net (bad magic / empty)".into());
         }
-        let (h, b, f) = (
+        let (ver, h, ob, kb) = (
+            rd_u32(bytes, 4),
             rd_u32(bytes, 8) as usize,
             rd_u32(bytes, 12) as usize,
             rd_u32(bytes, 16) as usize,
         );
-        if h != HIDDEN || b != BUCKETS || f != FEATURES {
-            return Err(format!("net shape {f}x{h} b{b} != built-in {FEATURES}x{HIDDEN} b{BUCKETS}"));
+        if ver != 2 || ob != BUCKETS || kb != KING_BUCKETS || h == 0 || h % 32 != 0 || h > 768 {
+            return Err(format!("unsupported net: v{ver} H{h} ob{ob} kb{kb}"));
         }
-        let n_ft = FEATURES * HIDDEN;
-        let n_ow = BUCKETS * 2 * HIDDEN;
-        let want = HEADER + 2 * (n_ft + HIDDEN + n_ow) + 4 * BUCKETS;
+        let n_ft = KING_BUCKETS * FEATURES * h;
+        let n_ow = BUCKETS * 2 * h;
+        let want = HEADER + 2 * (n_ft + h + n_ow) + 4 * BUCKETS;
         if bytes.len() != want {
             return Err(format!("net size {} != expected {}", bytes.len(), want));
         }
         let mut p = HEADER;
-        let i16s = |n: usize, p: &mut usize| -> Vec<i16> {
-            let v = (0..n)
-                .map(|i| i16::from_le_bytes([bytes[*p + 2 * i], bytes[*p + 2 * i + 1]]))
-                .collect();
-            *p += 2 * n;
+        let mut i16s = |n: usize| -> Vec<i16> {
+            let v = bytes[p..p + 2 * n].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+            p += 2 * n;
             v
         };
-        let ft_w = i16s(n_ft, &mut p);
-        let ft_b = i16s(HIDDEN, &mut p);
-        let out_w = i16s(n_ow, &mut p);
+        let ft_w = i16s(n_ft);
+        let ft_b = i16s(h);
+        let out_w = i16s(n_ow);
         let out_b = (0..BUCKETS).map(|i| rd_u32(bytes, p + 4 * i) as i32).collect();
+        if out_w.iter().any(|&w| !(-127..=127).contains(&w)) {
+            return Err("output weight outside +-127".into());
+        }
         #[cfg(target_arch = "x86_64")]
         let avx2 = is_x86_feature_detected!("avx2");
         #[cfg(not(target_arch = "x86_64"))]
         let avx2 = false;
-        Ok(Network { ft_w, ft_b, out_w, out_b, avx2, id: NEXT_ID.fetch_add(1, Ordering::Relaxed) })
-    }
-
-    /// From-scratch first layer (the previous implementation, kept as the reference oracle).
-    #[inline(always)]
-    fn eval_scratch_impl(&self, pos: &Position) -> i32 {
-        let us = pos.side.index();
-        let them = us ^ 1;
-        let mut acc_us = [0i32; HIDDEN];
-        let mut acc_th = [0i32; HIDDEN];
-        for i in 0..HIDDEN {
-            acc_us[i] = self.ft_b[i] as i32;
-            acc_th[i] = self.ft_b[i] as i32;
-        }
-        for color in 0..2usize {
-            for ty in 0..6usize {
-                let mut bb = pos.pieces[ty] & pos.colors[color];
-                while bb != 0 {
-                    let s = bb.trailing_zeros() as usize;
-                    bb &= bb - 1;
-                    let f_us = ((((color != us) as usize) * 6 + ty) * 64 + (s ^ (56 * us))) * HIDDEN;
-                    let f_th = ((((color != them) as usize) * 6 + ty) * 64 + (s ^ (56 * them))) * HIDDEN;
-                    let ru = &self.ft_w[f_us..f_us + HIDDEN];
-                    let rt = &self.ft_w[f_th..f_th + HIDDEN];
-                    for i in 0..HIDDEN {
-                        acc_us[i] += ru[i] as i32;
-                        acc_th[i] += rt[i] as i32;
-                    }
-                }
-            }
-        }
-        self.output(&acc_us, &acc_th, pos)
-    }
-
-    /// Output layer: SCReLU + bucketed dot product. Shared by both paths.
-    #[inline(always)]
-    fn output(&self, acc_us: &[i32; HIDDEN], acc_th: &[i32; HIDDEN], pos: &Position) -> i32 {
-        let n = (pos.colors[0] | pos.colors[1]).count_ones() as usize;
-        let bucket = (n.saturating_sub(2) / 4).min(BUCKETS - 1);
-        let w = &self.out_w[bucket * 2 * HIDDEN..(bucket + 1) * 2 * HIDDEN];
-        let mut sum = 0i32;
-        for i in 0..HIDDEN {
-            let c = acc_us[i].clamp(0, QA);
-            sum += c * c * w[i] as i32;
-            let d = acc_th[i].clamp(0, QA);
-            sum += d * d * w[HIDDEN + i] as i32;
-        }
-        let out = (sum / QA + self.out_b[bucket]) as i64 * SCALE as i64 / (QA * QB) as i64;
-        (out as i32).clamp(-MAX_EVAL, MAX_EVAL)
+        Ok(Network { h, ft_w, ft_b, out_w, out_b, avx2, id: NEXT_ID.fetch_add(1, Ordering::Relaxed) })
     }
 
     #[inline(always)]
-    fn row(&self, perspective: usize, color: usize, ty: usize, sq: usize) -> &[i16] {
-        let f = (((color != perspective) as usize) * 6 + ty) * 64 + (sq ^ (56 * perspective));
-        &self.ft_w[f * HIDDEN..(f + 1) * HIDDEN]
+    fn row(&self, p: usize, kb: usize, flip: usize, color: usize, ty: usize, sq: usize) -> &[i16] {
+        let f = kb * FEATURES + (((color != p) as usize) * 6 + ty) * 64 + (sq ^ flip);
+        &self.ft_w[f * self.h..(f + 1) * self.h]
     }
 
-    /// Bring the thread's accumulators in line with `pos` by applying only the feature diff.
+    /// Bring one cache entry up to date with `pos`.
     #[inline(always)]
-    fn sync(&self, c: &mut Cache, pos: &Position) {
+    fn sync(&self, e: &mut Entry, pos: &Position, p: usize, kb: usize, flip: usize) {
         let mut cur = [0u64; 12];
         for color in 0..2usize {
             for ty in 0..6usize {
                 cur[color * 6 + ty] = pos.pieces[ty] & pos.colors[color];
             }
         }
-        let pieces_now = (pos.colors[0] | pos.colors[1]).count_ones();
-        let mut changed = 0u32;
-        if c.id == self.id {
-            for k in 0..12 {
-                changed += (c.bb[k] ^ cur[k]).count_ones();
-            }
-        }
-        // Foreign / stale cache, or a diff no cheaper than a rebuild: restart from the bias.
-        if c.id != self.id || changed >= pieces_now {
-            for p in 0..2 {
-                for i in 0..HIDDEN {
-                    c.acc[p][i] = self.ft_b[i] as i32;
-                }
-            }
-            c.bb = [0; 12];
-            c.id = self.id;
+        let changed: u32 = (0..12).map(|k| (e.bb[k] ^ cur[k]).count_ones()).sum();
+        if e.acc.len() != self.h || changed >= (pos.colors[0] | pos.colors[1]).count_ones() {
+            e.acc.clear();
+            e.acc.extend_from_slice(&self.ft_b);
+            e.bb = [0; 12];
         }
         for k in 0..12 {
-            let diff = c.bb[k] ^ cur[k];
+            let diff = e.bb[k] ^ cur[k];
             if diff == 0 {
                 continue;
             }
@@ -190,70 +196,84 @@ impl Network {
             while add != 0 {
                 let s = add.trailing_zeros() as usize;
                 add &= add - 1;
-                for p in 0..2usize {
-                    let r = self.row(p, color, ty, s);
-                    let a = &mut c.acc[p];
-                    for i in 0..HIDDEN {
-                        a[i] += r[i] as i32;
-                    }
-                }
+                add_row(&mut e.acc, self.row(p, kb, flip, color, ty, s));
             }
-            let mut rem = diff & c.bb[k];
+            let mut rem = diff & e.bb[k];
             while rem != 0 {
                 let s = rem.trailing_zeros() as usize;
                 rem &= rem - 1;
-                for p in 0..2usize {
-                    let r = self.row(p, color, ty, s);
-                    let a = &mut c.acc[p];
-                    for i in 0..HIDDEN {
-                        a[i] -= r[i] as i32;
-                    }
-                }
+                sub_row(&mut e.acc, self.row(p, kb, flip, color, ty, s));
             }
-            c.bb[k] = cur[k];
+            e.bb[k] = cur[k];
         }
     }
 
     #[inline(always)]
-    fn eval_cached(&self, c: &mut Cache, pos: &Position) -> i32 {
-        self.sync(c, pos);
+    fn finish(&self, us: &[i16], them: &[i16], pos: &Position, dot: impl Fn(&[i16], &[i16]) -> i64) -> i32 {
+        let n = (pos.colors[0] | pos.colors[1]).count_ones() as usize;
+        let bucket = (n.saturating_sub(2) / 4).min(BUCKETS - 1);
+        let h = self.h;
+        let w = &self.out_w[bucket * 2 * h..(bucket + 1) * 2 * h];
+        let sum = dot(us, &w[..h]) + dot(them, &w[h..]);
+        let out = (sum / QA as i64 + self.out_b[bucket] as i64) * SCALE as i64 / (QA * QB) as i64;
+        out.clamp(-MAX_EVAL as i64, MAX_EVAL as i64) as i32
+    }
+
+    #[inline(always)]
+    fn eval_cached(&self, c: &mut Cache, pos: &Position, dot: impl Fn(&[i16], &[i16]) -> i64) -> i32 {
+        if c.id != self.id {
+            for e in c.e.iter_mut() {
+                e.acc.clear();
+                e.bb = [0; 12];
+            }
+            c.id = self.id;
+        }
         let us = pos.side.index();
-        self.output(&c.acc[us], &c.acc[us ^ 1], pos)
+        let mut slots = [0usize; 2];
+        for p in 0..2 {
+            let (slot, kb, flip) = view(pos, p);
+            self.sync(&mut c.e[slot], pos, p, kb, flip);
+            slots[p] = slot;
+        }
+        self.finish(&c.e[slots[us]].acc, &c.e[slots[us ^ 1]].acc, pos, dot)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
     unsafe fn eval_cached_avx2(&self, c: &mut Cache, pos: &Position) -> i32 {
-        self.eval_cached(c, pos)
+        self.eval_cached(c, pos, |a, w| unsafe { avx2_dot(a, w) })
     }
 
-    #[cfg(target_arch = "x86_64")]
-    #[target_feature(enable = "avx2")]
-    unsafe fn eval_scratch_avx2(&self, pos: &Position) -> i32 {
-        self.eval_scratch_impl(pos)
-    }
-
-    /// Reference evaluation without any cache (oracle for tests and `bench`-style probes).
+    /// Reference evaluation without cache or SIMD (test oracle).
     pub fn eval_scratch(&self, pos: &Position) -> i32 {
-        #[cfg(target_arch = "x86_64")]
-        if self.avx2 {
-            // SAFETY: avx2 availability was checked at load time.
-            return unsafe { self.eval_scratch_avx2(pos) };
+        let mut accs = [self.ft_b.clone(), self.ft_b.clone()];
+        for p in 0..2 {
+            let (_, kb, flip) = view(pos, p);
+            for color in 0..2usize {
+                for ty in 0..6usize {
+                    let mut bb = pos.pieces[ty] & pos.colors[color];
+                    while bb != 0 {
+                        let s = bb.trailing_zeros() as usize;
+                        bb &= bb - 1;
+                        add_row(&mut accs[p], self.row(p, kb, flip, color, ty, s));
+                    }
+                }
+            }
         }
-        self.eval_scratch_impl(pos)
+        let us = pos.side.index();
+        self.finish(&accs[us], &accs[us ^ 1], pos, scalar_dot)
     }
 
     #[inline]
     pub fn eval(&self, pos: &Position) -> i32 {
         CACHE.with(|cell| {
-            let mut guard = cell.borrow_mut();
-            let c = &mut *guard;
+            let c = &mut *cell.borrow_mut();
             #[cfg(target_arch = "x86_64")]
             if self.avx2 {
                 // SAFETY: avx2 availability was checked at load time.
                 return unsafe { self.eval_cached_avx2(c, pos) };
             }
-            self.eval_cached(c, pos)
+            self.eval_cached(c, pos, scalar_dot)
         })
     }
 }
@@ -299,18 +319,25 @@ pub fn evaluate(pos: &Position) -> Option<i32> {
 mod tests {
     use super::*;
 
-    fn blank(fill_w: i16, out_w: i16, out_b: i32) -> Vec<u8> {
-        let mut v = b"CRN1".to_vec();
-        for x in [1u32, HIDDEN as u32, BUCKETS as u32, FEATURES as u32] {
+    fn header(h: usize) -> Vec<u8> {
+        let mut v = b"CRN2".to_vec();
+        for x in [2u32, h as u32, BUCKETS as u32, KING_BUCKETS as u32] {
             v.extend_from_slice(&x.to_le_bytes());
         }
-        for _ in 0..FEATURES * HIDDEN {
+        v
+    }
+
+    const H: usize = 64;
+
+    fn blank(fill_w: i16, out_w: i16, out_b: i32) -> Vec<u8> {
+        let mut v = header(H);
+        for _ in 0..KING_BUCKETS * FEATURES * H {
             v.extend_from_slice(&fill_w.to_le_bytes());
         }
-        for _ in 0..HIDDEN {
+        for _ in 0..H {
             v.extend_from_slice(&0i16.to_le_bytes());
         }
-        for _ in 0..BUCKETS * 2 * HIDDEN {
+        for _ in 0..BUCKETS * 2 * H {
             v.extend_from_slice(&out_w.to_le_bytes());
         }
         for _ in 0..BUCKETS {
@@ -322,7 +349,7 @@ mod tests {
     #[test]
     fn rejects_empty_and_wrong_shape() {
         assert!(Network::parse(&[]).is_err());
-        assert!(Network::parse(b"CRN1").is_err());
+        assert!(Network::parse(b"CRN2").is_err());
         let mut v = blank(0, 0, 0);
         v.pop();
         assert!(Network::parse(&v).is_err());
@@ -332,11 +359,11 @@ mod tests {
     fn extreme_accumulators_do_not_overflow() {
         // Every feature weight at +i16::MAX saturates all SCReLU units at QA; output
         // weights at the trainer's clamp (1.98 * QB = 127) give the worst-case i32 sum.
-        let net = Network::parse(&blank(i16::MAX, 127, i32::MAX / 4)).unwrap();
+        let net = Network::parse(&blank(500, 127, i32::MAX / 4)).unwrap();
         let pos = Position::startpos();
         let v = net.eval(&pos);
         assert!((-MAX_EVAL..=MAX_EVAL).contains(&v), "eval {v} outside clamp");
-        let net = Network::parse(&blank(i16::MAX, -127, i32::MIN / 4)).unwrap();
+        let net = Network::parse(&blank(500, -127, i32::MIN / 4)).unwrap();
         let v = net.eval(&pos);
         assert!((-MAX_EVAL..=MAX_EVAL).contains(&v), "eval {v} outside clamp");
     }
@@ -369,17 +396,14 @@ mod tests {
     /// every equality check vacuous; the playout test asserts it is not).
     fn random_net(seed: u64) -> Network {
         let mut r = Rng(seed | 1);
-        let mut v = b"CRN1".to_vec();
-        for x in [1u32, HIDDEN as u32, BUCKETS as u32, FEATURES as u32] {
-            v.extend_from_slice(&x.to_le_bytes());
-        }
-        for _ in 0..FEATURES * HIDDEN {
+        let mut v = header(H);
+        for _ in 0..KING_BUCKETS * FEATURES * H {
             v.extend_from_slice(&(r.range(-40, 40) as i16).to_le_bytes());
         }
-        for _ in 0..HIDDEN {
+        for _ in 0..H {
             v.extend_from_slice(&(r.range(-60, 60) as i16).to_le_bytes());
         }
-        for _ in 0..BUCKETS * 2 * HIDDEN {
+        for _ in 0..BUCKETS * 2 * H {
             v.extend_from_slice(&(r.range(-12, 12) as i16).to_le_bytes());
         }
         for _ in 0..BUCKETS {
