@@ -18,7 +18,7 @@ Baseline: G4 `2d5e46d` (on main as `a779872`). Time control 10+0.1, 1 thread, 16
 | net only, unscaled, vs G4 | 51935870804 | 400 | 160-168-72 | 61.0% | +78 [+52,+104] |
 | **shipped build vs G4** | 51937757258 | 408 | 159-179-70 | 60.9% | +77 [+52,+103] |
 | **shipped build vs SF19 UCI_Elo 3000** | 51937765134 | 204 | 96-90-18 | 69.1% | +140 [+105,+177] |
-| same, second machine | local | 94 | 42-41-11 | 66.5% | |
+| same, second machine | local | 131 | 59-53-19 | 65.3% | |
 | G4 vs SF19 UCI_Elo 3000 | 51930844975 | 120 | 58-43-19 | 66.2% | +117 [+68,+171] |
 | S1 alone vs G4 | 51931836106 | 400 | 61-289-50 | 51.4% | +10 [-8,+28] |
 | S2 alone vs G4 | 51931855382 | 400 | 61-300-39 | 52.8% | +19 [+2,+36] |
@@ -28,7 +28,7 @@ Baseline: G4 `2d5e46d` (on main as `a779872`). Time control 10+0.1, 1 thread, 16
 No time forfeits or illegal moves. Fixed-threshold matches, not SPRT.
 
 ## What this does NOT show
-* **The 80% target vs SF19 UCI_Elo 3000 is not met** (69.1%). The gain against that opponent over
+* **The 80% target vs SF19 UCI_Elo 3000 is not met** (69.1% on runners, 67.6% pooled with the second machine). The gain against that opponent over
   G4 is within noise (intervals overlap), though the gain against G4 itself is clear.
 * The search changes and rescaling add nothing measurable on top of the net alone (+77 vs +78).
 * UCI_Elo is Stockfish's limiter, not a rating list. No "3000 Elo" claim.
