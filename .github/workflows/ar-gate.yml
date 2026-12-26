@@ -1,0 +1,90 @@
+name: AR gate
+on:
+  push:
+    branches: ["ar/gate**"]
+    paths: [".ar/gate.json"]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+      parallel: ${{ steps.p.outputs.parallel }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          c=json.load(open('.ar/gate.json'))
+          inc=[dict(e,shard=s) for s in range(max(x['shards'] for x in c['exps'])) for e in c['exps'] if s<e['shards']]
+          print('matrix='+json.dumps({'include':inc})); print('parallel=%d'%c.get('parallel',10))
+          PY
+  play:
+    needs: plan
+    name: ${{ matrix.name }}-${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.parallel) }}
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          rustup component add llvm-tools-preview
+          PD=$(find "$(rustc --print sysroot)" -name llvm-profdata | head -1)
+          build() { # sha pgo out
+            git init -q "src_$3" && (cd "src_$3" && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$1" && git checkout -q FETCH_HEAD
+              if [ "$2" = "1" ]; then
+                RUSTFLAGS="-C target-cpu=native -Cprofile-generate=$PWD/pg" cargo build --release --target-dir gen
+                ./gen/release/chess-rust-engine bench 12
+                "$PD" merge -o pg.profdata pg
+                RUSTFLAGS="-C target-cpu=native -Cprofile-use=$PWD/pg.profdata" cargo build --release
+              else
+                RUSTFLAGS="-C target-cpu=native" cargo build --release
+              fi
+              ./target/release/chess-rust-engine bench 12 | tail -1) && cp "src_$3/target/release/chess-rust-engine" "engine_$3"
+          }
+          build "${{ matrix.test }}" "${{ matrix.test_pgo }}" test
+          case "${{ matrix.base }}" in
+            sf:*) curl -fsSL --retry 3 https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz -o sf.tgz
+                  mkdir sf && tar xzf sf.tgz -C sf && cp "$(find sf -type f -name 'stockfish*' -perm -u+x | head -1)" engine_base ;;
+            *) build "${{ matrix.base }}" "${{ matrix.base_pgo }}" base ;;
+          esac
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess engine_base
+          sha256sum engine_test engine_base
+      - name: play
+        run: |
+          BOPT="option.Hash=16 option.Threads=1"
+          B="${{ matrix.base }}"
+          case "$B" in sf:max) ;; sf:*) BOPT="$BOPT option.UCI_LimitStrength=true option.UCI_Elo=${B#sf:}";; esac
+          mkdir out
+          timeout 35m ./fastchess -engine cmd=./engine_test name=test option.Hash=16 option.Threads=1 \
+            -engine cmd=./engine_base name=base $BOPT -each tc=10+0.1 \
+            -rounds ${{ matrix.rounds }} -games 2 -repeat -concurrency 3 -srand $((7700+${{ matrix.shard }})) \
+            -openings file=src_test/tools/openings_book.epd format=epd order=random \
+            -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
+            -maxmoves 300 -recover -pgnout file=out/g.pgn > out/log.txt 2>&1 || true
+          grep -iE "disconnect|illegal|forfeit|stall|crash|loses on time" out/log.txt | head -5 || true
+      - name: report
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import re
+          t=open('out/g.pgn').read(); w=d=l=bad=0
+          for g in t.split('[Event ')[1:]:
+              wh=re.search(r'\[White "(.*?)"',g).group(1); r=re.search(r'\[Result "(.*?)"',g).group(1)
+              if re.search(r'time forfeit|illegal move|abandoned|stalled|loses on time|disconnect',g): bad+=1
+              if r=='1/2-1/2': d+=1
+              elif r in('1-0','0-1'):
+                  if (r=='1-0')==(wh=='test'): w+=1
+                  else: l+=1
+          print(f"::notice title=ar::exp=${{ matrix.name }} W={w} L={l} D={d} BAD={bad}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "pgn-${{ matrix.name }}-${{ matrix.shard }}", path: out/, retention-days: 14}
