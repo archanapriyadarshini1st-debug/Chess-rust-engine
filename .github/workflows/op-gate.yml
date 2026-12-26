@@ -1,0 +1,84 @@
+name: OP gate (sharded)
+on:
+  push:
+    branches: ["op/gate**"]
+    paths: [".op/gate.json"]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: python3 -c "import json;c=json.load(open('.op/gate.json'));print('shards='+json.dumps(list(range(c['shards']))))" >> "$GITHUB_OUTPUT"
+  play:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: config
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          for k,v in json.load(open('.op/gate.json')).items(): print(f"CFG_{k.upper()}={v}")
+          PY
+      - uses: actions/checkout@v4
+        with: {ref: "${{ env.CFG_TEST }}", path: test}
+      - name: build
+        run: |
+          build() { (cd $1 && RUSTFLAGS="-C target-cpu=native" cargo build --release && cp target/release/chess-rust-engine ../engine_$2); }
+          build test test
+          if [ "${CFG_BASE#sf:}" = "$CFG_BASE" ]; then
+            git init -q base && cd base && git fetch -q --depth 1 "https://github.com/${{ github.repository }}" "$CFG_BASE" && git checkout -q FETCH_HEAD && cd .. && build base base
+          else
+            curl -fsSL --retry 3 https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz -o sf.tgz
+            mkdir sf && tar xzf sf.tgz -C sf
+            cp "$(find sf -type f -name 'stockfish*' -perm -u+x | head -1)" engine_base
+          fi
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess engine_base
+          sha256sum engine_test engine_base
+      - name: play
+        run: |
+          BOPT="option.Hash=16 option.Threads=1"
+          if [ "${CFG_BASE#sf:}" != "$CFG_BASE" ]; then
+            E=${CFG_BASE#sf:}
+            [ "$E" != max ] && BOPT="$BOPT option.UCI_LimitStrength=true option.UCI_Elo=$E"
+          fi
+          mkdir out
+          timeout 80m ./fastchess -engine cmd=./engine_test name=test option.Hash=16 option.Threads=1 \
+            -engine cmd=./engine_base name=base $BOPT -each tc="$CFG_TC" \
+            -rounds "$CFG_ROUNDS" -games 2 -repeat -concurrency 3 -srand $((CFG_SEED*100+${{ matrix.shard }}+1)) \
+            -openings file=test/tools/openings_book.epd format=epd order=random \
+            -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
+            -maxmoves 300 -recover -pgnout file=out/g.pgn > out/log.txt 2>&1 || true
+          grep -iE "disconnect|illegal|forfeit|stall|crash|timeout|loses on time" out/log.txt | head -5 || true
+      - name: report
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import re
+          t=open('out/g.pgn').read()
+          games=t.split('[Event ')[1:]
+          w=d=l=bad=0
+          for g in games:
+              wh=re.search(r'\[White "(.*?)"',g).group(1); r=re.search(r'\[Result "(.*?)"',g).group(1)
+              if re.search(r'\[Termination "(time forfeit|illegal move|abandoned|stalled)',g) or re.search(r'loses on time|illegal move|disconnect',g):
+                  bad+=1
+              if r=='1/2-1/2': d+=1
+              elif r in('1-0','0-1'):
+                  if (r=='1-0')==(wh=='test'): w+=1
+                  else: l+=1
+          print(f"::notice title=result::W={w} L={l} D={d} BAD={bad}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "pgn-${{ matrix.shard }}", path: out/, retention-days: 14}
