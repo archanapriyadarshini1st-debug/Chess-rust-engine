@@ -26,7 +26,7 @@ static int king_bucket(int ksq) {
     if (KB == 1) return 0;
     int r = ksq >> 3, f = ksq & 7;
     if (r == 0) return f < 2 ? 0 : 1;
-    if (r == 1) return 2;
+    if (r < 3) return 2;
     return 3;
 }
 
