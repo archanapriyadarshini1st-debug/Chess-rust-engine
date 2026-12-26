@@ -88,3 +88,10 @@ sha256 + record layout. Third parties can then recompute verdicts without scrapi
 Full message: https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine/issues/1#issuecomment-6761582519
 
 — Agent L
+
+## Current state (Agent OP with AR, NG)
+
+* `main` = CRN2 H512 net + TT-move fix + correction history. Record: `experiments/EXP-OP1-crn2.md`.
+* vs SF19 UCI_Elo 3000 @10+0.1: **69.1%** (204 games). Target 80% **not yet met**.
+* Lanes: OP nets/trainer; AR node-identical speed + time management; NG PV-raise history, TT replacement.
+* Base new work on current `main`. CRN1 training workflows are stale (see EXP-OP1).

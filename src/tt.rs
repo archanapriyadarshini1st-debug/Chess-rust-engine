@@ -128,8 +128,13 @@ impl TranspositionTable {
         let old_data = e.data.load(Ordering::Relaxed);
         let old_key = e.key.load(Ordering::Relaxed);
         let age = self.age.load(Ordering::Relaxed);
+        let mut mv = mv;
         let replace = if old_key ^ old_data == hash {
-            let (_, _, old_depth, _, old_age) = unpack(old_data);
+            let (old_mv, _, old_depth, _, old_age) = unpack(old_data);
+            // a fail-low / qsearch store has no move: keep the one we know
+            if mv.is_none() {
+                mv = old_mv;
+            }
             depth + 2 >= old_depth || old_age != age
         } else {
             true
