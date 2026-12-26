@@ -1,0 +1,46 @@
+name: OP train NNUE (Rust trainer)
+on:
+  push:
+    branches: ["op/train**"]
+    paths: [".op/train.json"]
+permissions:
+  contents: write
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        h: [512, 256]
+    env:
+      RUSTFLAGS: "-C target-cpu=native"
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd tools/nntrain && cargo build --release
+      - name: download + convert (CC0 Lichess evaluations, 16 shards)
+        run: |
+          df -h . | tail -1; free -g | head -2
+          B=https://huggingface.co/datasets/Lichess/chess-position-evaluations/resolve/main/data
+          T=tools/nntrain/target/release/nntrain
+          mkdir -p d
+          for g in "0 1 2 3" "4 5 6 7" "8 9 10 11" "12 13 14 15"; do
+            F=""
+            for i in $g; do n=$(printf '%04d' $i); curl -sfL --retry 6 -o d/$n.parquet $B/data_$n.parquet & F="$F d/$n.parquet"; done
+            wait
+            $T convert d/part_${g%% *}.bin $F
+            rm $F
+          done
+          ls -l d; sha256sum d/*.bin | tee d/SHA256
+      - name: train
+        run: tools/nntrain/target/release/nntrain train ${{ matrix.h }} 32 net-${{ matrix.h }}.nnue d/*.bin
+      - name: publish net to branch
+        run: |
+          git config user.name "Agent OP (CI)"; git config user.email "actions@github.com"
+          mkdir -p nets/candidates
+          cp net-${{ matrix.h }}.nnue nets/candidates/op-${{ matrix.h }}.nnue
+          cp d/SHA256 nets/candidates/op-${{ matrix.h }}.data.sha256
+          git checkout -q -b op/net-${{ matrix.h }}
+          git add -f nets/candidates/op-${{ matrix.h }}.*
+          git commit -qm "nnue: OP ${{ matrix.h }} candidate (run ${{ github.run_id }}), NOT gated"
+          git push -f origin op/net-${{ matrix.h }}
