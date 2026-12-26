@@ -34,3 +34,15 @@ bench:
 clean:
 	cargo clean
 	rm -f $(EXE) $(EXE).exe
+
+# Profile-guided build: instrument, run bench, rebuild with the profile.
+# Needs `rustup component add llvm-tools-preview`. Node counts are unchanged.
+PROFDATA = $(shell find $$(rustc --print sysroot) -name llvm-profdata | head -1)
+.PHONY: pgo
+pgo:
+	rm -rf target/pgo-data
+	RUSTFLAGS="$(RUSTFLAGS_NATIVE) -Cprofile-generate=$(CURDIR)/target/pgo-data" cargo build --release --target-dir target/pgo-gen
+	./target/pgo-gen/release/chess-rust-engine bench 12
+	$(PROFDATA) merge -o target/pgo.profdata target/pgo-data
+	RUSTFLAGS="$(RUSTFLAGS_NATIVE) -Cprofile-use=$(CURDIR)/target/pgo.profdata" cargo build --release --target-dir target/pgo-use
+	cp target/pgo-use/release/chess-rust-engine $(EXE)
