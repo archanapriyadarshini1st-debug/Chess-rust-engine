@@ -461,9 +461,8 @@ fn search(
 
     let in_check = pos.in_check();
     // Do not stack check-ext on a singular-excluded re-entry (same ply).
-    if in_check && excluded.is_none() {
-        depth += 1;
-    }
+    // Check extensions are applied in the move loop, only for checks that do
+    // not simply lose material (SEE >= 0).
 
     if depth <= 0 {
         return qsearch(pos, td, alpha, beta, ply);
@@ -680,7 +679,11 @@ fn search(
         // the checking move — that doubled extensions and exploded the tree
         // (bench depth 10 never finished). Singular ext is at most +1 and
         // never applied in check.
-        let new_depth = depth - 1 + if mv == tt_move { se_ext } else { 0 };
+        let mut ext = if mv == tt_move { se_ext } else { 0 };
+        if ext == 0 && gives_check && (verified_good(order) || see_ge(pos, mv, 0)) {
+            ext = 1;
+        }
+        let new_depth = depth - 1 + ext;
 
         td.hash_hist.push(pos.hash);
         td.stack_pc[ply as usize] = pos.piece_on(mv.from()).index() as u8;
