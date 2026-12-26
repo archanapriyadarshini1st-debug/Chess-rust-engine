@@ -169,38 +169,31 @@ impl Network {
     }
 
     #[inline(always)]
-    fn row(&self, o: u32, t: usize) -> &[i16; TILE] {
-        // Offsets come from `offset()`: always a whole row inside `ft_w`.
-        self.ft_w[o as usize + t..o as usize + t + TILE].try_into().expect("row tile")
+    fn row(&self, o: u32) -> &[i16] {
+        &self.ft_w[o as usize..o as usize + self.h]
     }
 
     /// Apply a feature diff. Most search diffs are one piece moving (1 add, 1 sub) or a
-    /// capture (1 add, 2 subs), so those are fused into single passes.
+    /// capture (1 add, 2 subs), so adds and subs are fused into single passes. Whole rows with
+    /// zipped iterators auto-vectorise better than fixed tiles (idea from Agent OP's version).
     #[inline(always)]
     fn apply(&self, acc: &mut [i16], adds: &[u32], subs: &[u32]) {
-        let mut t = 0;
-        for chunk in acc.chunks_exact_mut(TILE) {
-            let chunk: &mut [i16; TILE] = chunk.try_into().expect("acc tile");
-            let paired = adds.len().min(subs.len());
-            for k in 0..paired {
-                let (a, s) = (self.row(adds[k], t), self.row(subs[k], t));
-                for i in 0..TILE {
-                    chunk[i] = chunk[i].wrapping_add(a[i]).wrapping_sub(s[i]);
-                }
+        let paired = adds.len().min(subs.len());
+        for k in 0..paired {
+            let (a, s) = (self.row(adds[k]), self.row(subs[k]));
+            for ((x, &a), &s) in acc.iter_mut().zip(a).zip(s) {
+                *x = x.wrapping_add(a).wrapping_sub(s);
             }
-            for &o in &adds[paired..] {
-                let a = self.row(o, t);
-                for i in 0..TILE {
-                    chunk[i] = chunk[i].wrapping_add(a[i]);
-                }
+        }
+        for &o in &adds[paired..] {
+            for (x, &a) in acc.iter_mut().zip(self.row(o)) {
+                *x = x.wrapping_add(a);
             }
-            for &o in &subs[paired..] {
-                let s = self.row(o, t);
-                for i in 0..TILE {
-                    chunk[i] = chunk[i].wrapping_sub(s[i]);
-                }
+        }
+        for &o in &subs[paired..] {
+            for (x, &s) in acc.iter_mut().zip(self.row(o)) {
+                *x = x.wrapping_sub(s);
             }
-            t += TILE;
         }
     }
 
