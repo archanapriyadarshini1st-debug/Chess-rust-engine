@@ -560,8 +560,15 @@ fn search(
         }
         if s < rbeta {
             se_ext = 1;
+            // far below: the move is forced, spend one more ply (bounded)
+            if !is_pv && s < rbeta - 25 && ply < td.root_depth {
+                se_ext = 2;
+            }
         } else if !is_pv && s >= beta {
             return s;
+        } else if tt_score >= beta {
+            // several good moves: trust the TT move less
+            se_ext = -1;
         }
     }
 
@@ -651,6 +658,9 @@ fn search(
         } else {
             // LMR
             let mut r = 0;
+            if !is_quiet && !is_pv && depth >= 3 && legal >= 4 && !gives_check && !see_ge(pos, mv, 0) {
+                r = (1 + cut_node as i32).clamp(0, (new_depth - 1).max(0));
+            }
             if is_quiet && depth >= 3 && legal >= 4 {
                 r = lmr_reduction(depth, legal);
                 if !is_pv {
