@@ -540,8 +540,9 @@ fn search(
         && depth <= params::rfp_depth()
         && eval - params::rfp_margin() * depth + (if improving { params::rfp_improving() } else { 0 }) >= beta
         && eval.abs() < MATE_IN_MAX_LOCAL
+        && beta.abs() < MATE_IN_MAX_LOCAL
     {
-        return eval;
+        return (eval + beta) / 2;
     }
 
     // Null move pruning
