@@ -880,16 +880,21 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
             beta = last_score + window;
         }
         let mut score;
+        // Re-searches after a fail-high are done shallower: the move is
+        // already known to be good.
+        let mut fail_highs = 0;
         loop {
-            score = search(pos, td, alpha, beta, depth, 0, true, false, Move::NONE);
+            score = search(pos, td, alpha, beta, (depth - fail_highs).max(1), 0, true, false, Move::NONE);
             if td.time.stopped() || td.time.hard_expired() {
                 break;
             }
             if score <= alpha {
+                fail_highs = 0;
                 beta = (alpha + beta) / 2;
                 alpha = (score - window).max(-INF);
                 window += window / 2 + 10;
             } else if score >= beta {
+                fail_highs = (fail_highs + 1).min(3);
                 beta = (score + window).min(INF);
                 window += window / 2 + 10;
             } else {
