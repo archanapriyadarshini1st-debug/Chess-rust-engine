@@ -170,15 +170,11 @@ fn score_move(td: &ThreadData, pos: &Position, mv: Move, tt_move: Move, ply: usi
             }
         };
         let attacker = pos.piece_on(mv.from()).ty();
-        let good = see_ge(pos, mv, 0);
         let pc = pos.piece_on(mv.from()).index();
         let ch = if pc < 12 { td.cap_hist[cap_idx(pc, mv.to().index(), victim.index())] as i32 / 8 } else { 0 };
         let mvv = MVV_LVA[attacker.index()][victim.index()] + ch;
-        // Losing captures after killers / counter / quiets (Stockfish / Reckless).
-        if !good {
-            return -1_000_000 + mvv;
-        }
-        return 3_000_000 + mvv;
+        // SEE is deferred to `MovePicker::next`: assume good here.
+        return GOOD_CAPTURE + mvv;
     }
     if mv == td.killers[ply][0] {
         return 900_000;
@@ -195,30 +191,75 @@ fn score_move(td: &ThreadData, pos: &Position, mv: Move, tt_move: Move, ply: usi
     quiet_hist(td, pos, mv, ply)
 }
 
-fn sort_moves(
-    td: &ThreadData,
-    pos: &Position,
-    moves: &mut [Move],
+const GOOD_CAPTURE: i32 = 3_000_000;
+/// Losing captures go after killers / counter / quiets (Stockfish / Reckless).
+const BAD_CAPTURE: i32 = -1_000_000;
+
+/// Move ordering with deferred SEE. Moves are insertion-sorted once with every
+/// capture assumed good; SEE runs only when a capture is about to be searched,
+/// and a loser is then moved down to the place a stable sort would have put it.
+/// The visiting order is identical to scoring SEE up front, but most cut nodes
+/// stop after one or two moves and never pay for the rest.
+struct MovePicker {
+    moves: [Move; MAX_MOVES],
+    scores: [i32; MAX_MOVES],
     n: usize,
-    tt_move: Move,
-    ply: usize,
-) {
-    let mut scores = [0i32; MAX_MOVES];
-    for i in 0..n {
-        scores[i] = score_move(td, pos, moves[i], tt_move, ply);
-    }
-    for i in 1..n {
-        let key_m = moves[i];
-        let key_s = scores[i];
-        let mut j = i;
-        while j > 0 && scores[j - 1] < key_s {
-            moves[j] = moves[j - 1];
-            scores[j] = scores[j - 1];
-            j -= 1;
+    cur: usize,
+}
+
+impl MovePicker {
+    #[inline(always)]
+    fn init(&mut self, td: &ThreadData, pos: &Position, tt_move: Move, ply: usize) {
+        for i in 0..self.n {
+            let key_m = self.moves[i];
+            let key_s = score_move(td, pos, key_m, tt_move, ply);
+            let mut j = i;
+            while j > 0 && self.scores[j - 1] < key_s {
+                self.moves[j] = self.moves[j - 1];
+                self.scores[j] = self.scores[j - 1];
+                j -= 1;
+            }
+            self.moves[j] = key_m;
+            self.scores[j] = key_s;
         }
-        moves[j] = key_m;
-        scores[j] = key_s;
     }
+
+    /// Next move and its ordering score. A score in the good-capture band means
+    /// SEE >= 0 has been verified; the `BAD_CAPTURE` band means it failed.
+    #[inline]
+    fn next(&mut self, pos: &Position) -> Option<(Move, i32)> {
+        let i = self.cur;
+        while i < self.n {
+            let score = self.scores[i];
+            let mv = self.moves[i];
+            if verified_good(score) && !see_ge(pos, mv, 0) {
+                let bad = score - GOOD_CAPTURE + BAD_CAPTURE;
+                let mut j = i;
+                while j + 1 < self.n && self.scores[j + 1] >= bad {
+                    self.moves[j] = self.moves[j + 1];
+                    self.scores[j] = self.scores[j + 1];
+                    j += 1;
+                }
+                self.moves[j] = mv;
+                self.scores[j] = bad;
+                continue;
+            }
+            self.cur = i + 1;
+            return Some((mv, score));
+        }
+        None
+    }
+}
+
+/// True for a move score whose SEE >= 0 was verified by the picker.
+#[inline]
+fn verified_good(score: i32) -> bool {
+    (GOOD_CAPTURE - 500_000..GOOD_CAPTURE + 500_000).contains(&score)
+}
+
+#[inline]
+fn is_bad_capture(score: i32) -> bool {
+    (BAD_CAPTURE - 500_000..BAD_CAPTURE + 500_000).contains(&score)
 }
 
 fn is_repetition(td: &ThreadData, pos: &Position) -> bool {
@@ -338,28 +379,29 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
         }
     }
 
-    let mut moves = [Move::NONE; MAX_MOVES];
+    let mut picker = MovePicker { moves: [Move::NONE; MAX_MOVES], scores: [0; MAX_MOVES], n: 0, cur: 0 };
     let n = if in_check {
-        legal_moves(pos, &mut moves)
+        legal_moves(pos, &mut picker.moves)
     } else {
-        noisy_moves(pos, &mut moves)
+        noisy_moves(pos, &mut picker.moves)
     };
     if n == 0 {
         return if in_check { mated_in(ply) } else { stand };
     }
-    sort_moves(td, pos, &mut moves, n, Move::NONE, ply as usize);
+    picker.n = n;
+    picker.init(td, pos, Move::NONE, ply as usize);
 
     let mut best = stand;
-    for i in 0..n {
-        let mv = moves[i];
+    while let Some((mv, order)) = picker.next(pos) {
         if !in_check {
+            // Only losing captures remain (noisy list, SEE already checked).
+            if is_bad_capture(order) {
+                break;
+            }
             if !mv.is_promo() && stand + 200 + crate::eval::SEE_VALUE
                 [if mv.is_ep() { 0 } else { pos.piece_on(mv.to()).ty().index() }]
                 < alpha
             {
-                continue;
-            }
-            if !see_ge(pos, mv, 0) {
                 continue;
             }
         }
@@ -565,12 +607,13 @@ fn search(
         }
     }
 
-    let mut moves = [Move::NONE; MAX_MOVES];
-    let n = pseudo_legal(pos, &mut moves);
+    let mut picker = MovePicker { moves: [Move::NONE; MAX_MOVES], scores: [0; MAX_MOVES], n: 0, cur: 0 };
+    let n = pseudo_legal(pos, &mut picker.moves);
     if n == 0 {
         return if in_check { mated_in(ply) } else { DRAW };
     }
-    sort_moves(td, pos, &mut moves, n, tt_move, ply as usize);
+    picker.n = n;
+    picker.init(td, pos, tt_move, ply as usize);
 
     let mut best = -INF;
     let mut best_move = Move::NONE;
@@ -581,8 +624,7 @@ fn search(
     let mut cap_n = 0;
     let mut bound = BOUND_UPPER;
 
-    for i in 0..n {
-        let mv = moves[i];
+    while let Some((mv, order)) = picker.next(pos) {
         if mv == excluded {
             continue;
         }
@@ -608,7 +650,8 @@ fn search(
         // SEE pruning of bad captures / quiets
         if !is_pv && !in_check && legal > 0 && depth <= 6 {
             let th = if is_quiet { -params::see_quiet() * depth } else { -params::see_capture() * depth };
-            if !see_ge(pos, mv, th) {
+            // A capture with SEE >= 0 trivially clears a negative threshold.
+            if !(verified_good(order) && th <= 0) && !see_ge(pos, mv, th) {
                 continue;
             }
         }
