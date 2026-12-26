@@ -54,6 +54,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: sprt-${{ inputs.test }}-${{ inputs.base }}
@@ -180,9 +181,41 @@ jobs:
           # Only a clean H1 acceptance goes green; FAIL and INCONCLUSIVE are red.
           exit $code
 
+      - name: Meta for improve-loop
+        if: always()
+        run: |
+          mkdir -p out
+          python3 - <<'PY'
+          import json, subprocess, pathlib
+          pathlib.Path("out").mkdir(exist_ok=True)
+          def sha(p):
+              try:
+                  return subprocess.check_output(["git","-C",p,"rev-parse","HEAD"], text=True).strip()
+              except Exception:
+                  return ""
+          json.dump({
+              "test": """${{ inputs.test }}""",
+              "base": """${{ inputs.base }}""",
+              "tc": """${{ inputs.tc }}""",
+              "test_opts": """${{ inputs.test_opts }}""",
+              "base_opts": """${{ inputs.base_opts }}""",
+              "test_sha": sha("test"),
+              "base_sha": sha("base"),
+          }, open("out/sprt-meta.json","w"))
+          PY
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: sprt-${{ github.run_id }}
           path: out/
           retention-days: 14
+
+      # GITHUB_TOKEN runs do not fire on.workflow_run. Dispatch the loop ourselves.
+      - name: Handoff to improve-loop
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run improve-loop.yml --repo "${{ github.repository }}" --ref main \
+            -f action=on_sprt -f source_run_id="${{ github.run_id }}"
