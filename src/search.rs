@@ -48,6 +48,49 @@ pub struct ThreadData {
     pub ply_move: [Move; MAX_PLY],
     /// nodes spent under each root move (from*64+to), for time management
     pub root_nodes: Vec<u64>,
+    /// static-eval correction history [side to move][table: pawns, white pieces, black pieces][key]
+    pub corr: Vec<i32>,
+}
+
+const CORR_SIZE: usize = 1 << 14;
+const CORR_MAX: i32 = 1024;
+
+#[inline]
+fn mix(a: u64, b: u64) -> usize {
+    let h = a.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ b.wrapping_add(0x6A09_E667_F3BC_C909).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+    (h >> 50) as usize
+}
+
+#[inline]
+fn corr_slots(pos: &Position) -> [usize; 3] {
+    let p = &pos.pieces;
+    let base = pos.side.index() * 3 * CORR_SIZE;
+    let np = |c: usize| {
+        let col = pos.colors[c];
+        mix((p[1] & col) | ((p[3] & col).rotate_left(1)) , (p[2] & col) ^ (p[4] & col).rotate_left(17) ^ (p[5] & col).rotate_left(33))
+    };
+    [
+        base + mix(p[0] & pos.colors[0], p[0] & pos.colors[1]),
+        base + CORR_SIZE + np(0),
+        base + 2 * CORR_SIZE + np(1),
+    ]
+}
+
+/// Static eval nudged toward what search found in positions with the same structure.
+#[inline]
+fn corrected_eval(td: &ThreadData, pos: &Position) -> i32 {
+    let raw = evaluate(pos);
+    let s = corr_slots(pos);
+    let c = 2 * td.corr[s[0]] + td.corr[s[1]] + td.corr[s[2]];
+    (raw + c / 64).clamp(-MATE_IN_MAX_LOCAL + 1, MATE_IN_MAX_LOCAL - 1)
+}
+
+fn update_corr(td: &mut ThreadData, pos: &Position, diff: i32, depth: i32) {
+    let bonus = (diff.clamp(-1000, 1000) * depth / 8).clamp(-CORR_MAX / 4, CORR_MAX / 4);
+    for s in corr_slots(pos) {
+        let e = &mut td.corr[s];
+        *e += bonus - *e * bonus.abs() / CORR_MAX;
+    }
 }
 
 const HIST_MAX: i32 = 16384;
@@ -93,6 +136,7 @@ impl ThreadData {
             counter: [[Move::NONE; 64]; 64],
             ply_move: [Move::NONE; MAX_PLY],
             root_nodes: vec![0; 64 * 64],
+            corr: vec![0; 2 * 3 * CORR_SIZE],
         }
     }
 
@@ -327,7 +371,7 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     let stand = if in_check {
         -INF
     } else {
-        evaluate(pos)
+        corrected_eval(td, pos)
     };
     if !in_check {
         if stand >= beta {
@@ -466,7 +510,7 @@ fn search(
     let static_eval = if in_check {
         -INF
     } else {
-        evaluate(pos)
+        corrected_eval(td, pos)
     };
     td.eval_stack[ply as usize] = static_eval;
     // `eval_stack` holds -INF for in-check plies. Comparing against it made
@@ -744,6 +788,17 @@ fn search(
 
     if legal == 0 {
         return if in_check { mated_in(ply) } else { DRAW };
+    }
+
+    // learn the eval error, only when the result is not explained by a tactic
+    if excluded.is_none()
+        && !in_check
+        && best.abs() < MATE_IN_MAX_LOCAL
+        && !(bound != BOUND_UPPER && (best_move.is_capture() || best_move.is_promo()))
+        && !(bound == BOUND_LOWER && best <= static_eval)
+        && !(bound == BOUND_UPPER && best >= static_eval)
+    {
+        update_corr(td, pos, best - static_eval, depth);
     }
 
     if excluded.is_none() {
