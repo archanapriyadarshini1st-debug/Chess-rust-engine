@@ -13,14 +13,6 @@ use crate::types::{
 };
 use std::sync::Arc;
 
-const MVV_LVA: [[i32; 6]; 6] = [
-    [105, 205, 305, 405, 505, 605],
-    [104, 204, 304, 404, 504, 604],
-    [103, 203, 303, 403, 503, 603],
-    [102, 202, 302, 402, 502, 602],
-    [101, 201, 301, 401, 501, 601],
-    [100, 200, 300, 400, 500, 600],
-];
 
 pub struct ThreadData {
     pub nodes: u64,
@@ -172,7 +164,9 @@ fn score_move(td: &ThreadData, pos: &Position, mv: Move, tt_move: Move, ply: usi
         let attacker = pos.piece_on(mv.from()).ty();
         let pc = pos.piece_on(mv.from()).index();
         let ch = if pc < 12 { td.cap_hist[cap_idx(pc, mv.to().index(), victim.index())] as i32 / 8 } else { 0 };
-        let mvv = MVV_LVA[attacker.index()][victim.index()] + ch;
+        // Victim value dominates; capture history only reorders similar victims.
+        let queen_promo = if mv.is_promo() && mv.promo_piece() == PieceType::Queen { 6000 } else { 0 };
+        let mvv = crate::eval::SEE_VALUE[victim.index()] * 8 - attacker.index() as i32 + queen_promo + ch;
         // SEE is deferred to `MovePicker::next`: assume good here.
         return GOOD_CAPTURE + mvv;
     }
