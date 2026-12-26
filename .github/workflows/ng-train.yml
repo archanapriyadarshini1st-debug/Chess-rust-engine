@@ -1,0 +1,108 @@
+name: NG net train + gate
+on:
+  push:
+    branches: ["ng/train**"]
+    paths: [".ng/train.json"]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      variants: ${{ steps.p.outputs.variants }}
+      gate: ${{ steps.p.outputs.gate }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          c=json.load(open('.ng/train.json'))
+          print('variants='+json.dumps(c['variants'])); print('gate='+json.dumps(c['gate_shards']))
+          PY
+  train:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJSON(needs.plan.outputs.variants) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: convert Lichess CC0 shards
+        run: |
+          pip install -q pyarrow numpy
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          mkdir -p data dl
+          MAX=$(python3 -c "import json;print(json.load(open('.ng/train.json'))['max_out'])")
+          conv() {
+            N=$(printf '%04d' $1)
+            curl -fsSL --retry 6 --retry-delay 5 -o dl/$N.parquet https://huggingface.co/datasets/Lichess/chess-position-evaluations/resolve/main/data/data_$N.parquet
+            python3 tools/nnue/lichess_to_records.py --in dl/$N.parquet --out data/$N.bin --min-depth 20 --max-out $MAX --seed $1 > data/$N.log
+            rm dl/$N.parquet; ls -l data/$N.bin
+          }
+          export -f conv; export MAX
+          timeout 25m bash -c 'echo '"$(python3 -c "import json;print(json.load(open('.ng/train.json'))['shards'])")"' | tr " " "\n" | xargs -P 4 -I{} bash -c "conv {}"' || echo "conversion cut at time cap"
+          ls -l data
+      - name: train
+        run: |
+          MIN=$(python3 -c "import json;print(json.load(open('.ng/train.json'))['train_minutes'])")
+          g++ -O3 -march=native -ffast-math -funroll-loops -fopenmp -o ngtrain tools/ng/train.cpp
+          ./ngtrain net.bin ${{ matrix.v.h }} ${{ matrix.v.kb }} $MIN data/*.bin | tee train.log
+          echo "::notice title=train ${{ matrix.v.name }}::$(grep -m1 '^train=' train.log) | $(tail -1 train.log)"
+          sha256sum net.bin
+      - uses: actions/upload-artifact@v4
+        with: {name: "net-${{ matrix.v.name }}", path: "net.bin\ntrain.log", retention-days: 30}
+  gate:
+    needs: [plan, train]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJSON(needs.plan.outputs.variants) }}
+        shard: ${{ fromJSON(needs.plan.outputs.gate) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: "net-${{ matrix.v.name }}", path: net}
+      - name: build
+        run: |
+          cfg() { python3 -c "import json;print(json.load(open('.ng/train.json'))['$1'])"; }
+          fetch() { git init -q $2 && (cd $2 && git fetch -q --depth 1 https://github.com/${{ github.repository }} $1 && git checkout -q FETCH_HEAD && git log -1 --format=%H); }
+          fetch $(cfg engine_ref) test; fetch $(cfg base) base
+          cp net/net.bin test/nets/default.nnue
+          for d in test base; do (cd $d && RUSTFLAGS="-C target-cpu=native" cargo build --release && cp target/release/chess-rust-engine ../engine_$d); done
+          ./engine_test bench 8 | tail -1
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess
+      - name: play
+        run: |
+          cfg() { python3 -c "import json;print(json.load(open('.ng/train.json'))['$1'])"; }
+          mkdir out
+          timeout 45m ./fastchess -engine cmd=./engine_test name=test -engine cmd=./engine_base name=base \
+            -each tc="$(cfg tc)" option.Hash=16 -rounds "$(cfg rounds)" -games 2 -repeat -concurrency 3 -srand $((7100+${{ matrix.shard }})) \
+            -openings file=base/tools/openings_book.epd format=epd order=random \
+            -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
+            -maxmoves 300 -recover -pgnout file=out/g.pgn > out/log.txt 2>&1 || true
+          tail -12 out/log.txt
+      - name: report
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import re
+          w=d=l=bad=0
+          for g in open('out/g.pgn').read().split('[Event ')[1:]:
+              wh=re.search(r'\[White "(.*?)"',g).group(1); r=re.search(r'\[Result "(.*?)"',g).group(1)
+              if re.search(r'on time|illegal move|disconnect|stall',g): bad+=1
+              if r=='1/2-1/2': d+=1
+              elif r in ('1-0','0-1'):
+                  if (r=='1-0')==(wh=='test'): w+=1
+                  else: l+=1
+          print(f"::notice title=gate ${{ matrix.v.name }} s${{ matrix.shard }}::W={w} L={l} D={d} BAD={bad}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "pgn-${{ matrix.v.name }}-${{ matrix.shard }}", path: out/, retention-days: 14}
