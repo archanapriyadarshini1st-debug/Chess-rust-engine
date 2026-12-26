@@ -665,6 +665,10 @@ fn search(
                 if gives_check {
                     r = r.saturating_sub(1);
                 }
+                // a capture is the best move here: quiets rarely beat it
+                if !tt_move.is_none() && tt_move.is_capture() {
+                    r += 1;
+                }
                 r -= mv_hist / params::lmr_hist_div();
                 r = r.clamp(0, new_depth - 1);
             }
@@ -680,7 +684,12 @@ fn search(
                 Move::NONE,
             );
             if r > 0 && score > alpha {
-                score = -search(&np, td, -alpha - 1, -alpha, new_depth, ply + 1, false, !cut_node, Move::NONE);
+                // verify deeper when the reduced result was far above the best so far,
+                // shallower when it barely beat it
+                let d = new_depth + (score > best + 60) as i32 - (score < best + 10) as i32;
+                if d > new_depth - r {
+                    score = -search(&np, td, -alpha - 1, -alpha, d, ply + 1, false, !cut_node, Move::NONE);
+                }
             }
             if is_pv && score > alpha && score < beta {
                 score = -search(&np, td, -beta, -alpha, new_depth, ply + 1, true, false, Move::NONE);
