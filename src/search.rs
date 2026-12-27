@@ -198,6 +198,9 @@ fn quiet_hist(td: &ThreadData, pos: &Position, mv: Move, ply: usize) -> i32 {
         if ply >= 2 {
             h += td.cont_hist[cont_idx(td.stack_pc[ply - 2] as usize, td.stack_to[ply - 2] as usize, pc, to)] as i32;
         }
+        if ply >= 4 && params::cont4() != 0 {
+            h += td.cont_hist[cont_idx(td.stack_pc[ply - 4] as usize, td.stack_to[ply - 4] as usize, pc, to)] as i32 / 2;
+        }
     }
     h
 }
@@ -359,6 +362,10 @@ fn update_history(td: &mut ThreadData, pos: &Position, mv: Move, ply: usize, bon
             let i = cont_idx(td.stack_pc[ply - 2] as usize, td.stack_to[ply - 2] as usize, pc, to);
             gravity(&mut td.cont_hist[i], bonus);
         }
+        if ply >= 4 && params::cont4() != 0 {
+            let i = cont_idx(td.stack_pc[ply - 4] as usize, td.stack_to[ply - 4] as usize, pc, to);
+            gravity(&mut td.cont_hist[i], bonus);
+        }
     }
 }
 
@@ -442,6 +449,14 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     let mut best = stand;
     let mut q_best_move = Move::NONE;
     while let Some((mv, order)) = picker.next(pos) {
+        if in_check
+            && params::qs_evasion() != 0
+            && best > -MATE_IN_MAX_LOCAL
+            && !mv.is_capture()
+            && !mv.is_promo()
+        {
+            continue;
+        }
         if !in_check {
             // Only losing captures remain (noisy list, SEE already checked).
             if is_bad_capture(order) {
@@ -598,6 +613,21 @@ fn search(
         return eval;
     }
 
+    // Razoring: hopelessly below alpha at low depth, let qsearch confirm it.
+    if params::razor_margin() > 0
+        && excluded.is_none()
+        && !is_pv
+        && !in_check
+        && depth <= 3
+        && alpha.abs() < MATE_IN_MAX_LOCAL
+        && eval + params::razor_margin() * depth < alpha
+    {
+        let s = qsearch(pos, td, alpha, alpha + 1, ply);
+        if s <= alpha {
+            return s;
+        }
+    }
+
     // Null move pruning
     if excluded.is_none()
         && !is_pv
@@ -631,8 +661,51 @@ fn search(
         }
     }
 
+    // ProbCut: a good capture that already beats beta by a margin at reduced
+    // depth will almost always beat beta at full depth.
+    let pc_beta = beta + params::probcut();
+    if params::probcut() > 0
+        && excluded.is_none()
+        && !is_pv
+        && !in_check
+        && depth >= 5
+        && beta.abs() < MATE_IN_MAX_LOCAL
+        && !(tt_hit && tt_depth >= depth - 3 && tt_score < pc_beta)
+    {
+        let mut list = [Move::NONE; MAX_MOVES];
+        let n = noisy_moves(pos, &mut list);
+        for &mv in &list[..n] {
+            if !see_ge(pos, mv, pc_beta - static_eval) {
+                continue;
+            }
+            let mut np = *pos;
+            np.make(mv);
+            if np.was_illegal() {
+                continue;
+            }
+            td.hash_hist.push(pos.hash);
+            td.stack_pc[ply as usize] = pos.piece_on(mv.from()).index() as u8;
+            td.stack_to[ply as usize] = mv.to().index() as u8;
+            td.ply_move[ply as usize] = mv;
+            let mut s = -qsearch(&np, td, -pc_beta, -pc_beta + 1, ply + 1);
+            if s >= pc_beta {
+                s = -search(&np, td, -pc_beta, -pc_beta + 1, depth - 4, ply + 1, false, !cut_node, Move::NONE);
+            }
+            td.hash_hist.pop();
+            if td.time.stopped() {
+                return 0;
+            }
+            if s >= pc_beta {
+                td.tt.store(pos.hash, mv, to_tt(s, ply), depth - 3, BOUND_LOWER);
+                return s;
+            }
+        }
+    }
+
     // Internal iterative reduction
     if excluded.is_none() && depth >= 4 && tt_move.is_none() {
+        depth -= 1;
+    } else if params::iir_cut() != 0 && excluded.is_none() && cut_node && depth >= 7 && tt_depth + 4 <= depth {
         depth -= 1;
     }
 
@@ -657,8 +730,13 @@ fn search(
         }
         if s < rbeta {
             se_ext = 1;
+            if params::double_ext() > 0 && !is_pv && s < rbeta - params::double_ext() && ply < td.root_depth {
+                se_ext = 2;
+            }
         } else if !is_pv && s >= beta {
             return s;
+        } else if params::neg_ext() != 0 && tt_score >= beta {
+            se_ext = -1;
         }
     }
 
@@ -749,6 +827,9 @@ fn search(
         } else {
             // LMR
             let mut r = 0;
+            if params::lmr_cap() != 0 && is_bad_capture(order) && depth >= 3 && legal >= 4 {
+                r = (lmr_reduction(depth, legal) - gives_check as i32 + cut_node as i32).clamp(0, new_depth - 1);
+            }
             if is_quiet && depth >= 3 && legal >= 4 {
                 r = lmr_reduction(depth, legal);
                 if !is_pv {
@@ -764,6 +845,12 @@ fn search(
                     r = r.saturating_sub(1);
                 }
                 r -= mv_hist / params::lmr_hist_div();
+                if params::lmr_killer() != 0 && order >= 800_000 && order < 1_000_000 {
+                    r -= 1;
+                }
+                if params::lmr_ttcap() != 0 && tt_move.is_capture() {
+                    r += 1;
+                }
                 r = r.clamp(0, new_depth - 1);
             }
             score = -search(
@@ -778,7 +865,21 @@ fn search(
                 Move::NONE,
             );
             if r > 0 && score > alpha {
-                score = -search(&np, td, -alpha - 1, -alpha, new_depth, ply + 1, false, !cut_node, Move::NONE);
+                let mut d = new_depth;
+                if params::lmr_deeper() != 0 {
+                    d += (score > best + 60) as i32;
+                    d -= (score < best + new_depth) as i32;
+                }
+                if d > new_depth - r {
+                    score = -search(&np, td, -alpha - 1, -alpha, d, ply + 1, false, !cut_node, Move::NONE);
+                }
+                if params::lmr_posthist() != 0 && is_quiet {
+                    let bonus = (170 * depth - 90).clamp(0, 1800);
+                    let b = if score <= alpha { -bonus } else if score >= beta { bonus } else { 0 };
+                    if b != 0 {
+                        update_history(td, pos, mv, ply as usize, b);
+                    }
+                }
             }
             if is_pv && score > alpha && score < beta {
                 score = -search(&np, td, -beta, -alpha, new_depth, ply + 1, true, false, Move::NONE);

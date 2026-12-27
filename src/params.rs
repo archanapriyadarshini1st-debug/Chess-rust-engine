@@ -74,6 +74,19 @@ tunables! {
     lmr_hist_div,       "LmrHistDiv",       5739,   2000, 16000,  600;
     // --- aspiration windows ---
     asp_window,         "AspWindow",          22,      8,    80,    3;
+    // --- RV screening candidates (0 = off) ---
+    razor_margin,       "RazorMargin",         0,      0,   800,   30;
+    double_ext,         "DoubleExtMargin",     0,      0,   100,    4;
+    neg_ext,            "NegExt",              0,      0,     1,    1;
+    lmr_deeper,         "LmrDeeper",           0,      0,     1,    1;
+    lmr_cap,            "LmrCapture",          0,      0,     1,    1;
+    lmr_killer,         "LmrKiller",           0,      0,     1,    1;
+    lmr_ttcap,          "LmrTtCapture",        0,      0,     1,    1;
+    lmr_posthist,       "LmrPostHist",         0,      0,     1,    1;
+    probcut,            "ProbCutMargin",       0,      0,   600,   20;
+    qs_evasion,         "QsEvasionPrune",      0,      0,     1,    1;
+    cont4,              "ContHist4",           0,      0,     1,    1;
+    iir_cut,            "IirCutNode",          0,      0,     1,    1;
 }
 
 /// Set a tunable by its UCI name. Returns `false` if the name is unknown.

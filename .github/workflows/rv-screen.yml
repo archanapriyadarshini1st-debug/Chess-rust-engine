@@ -1,0 +1,62 @@
+# Fixed-node screen: one binary, candidate = UCI options. Edit .rv/screen.json on an rv/screen* branch.
+name: RV screen
+on:
+  push:
+    branches: ["rv/screen**"]
+    paths: [".rv/screen.json"]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 -c "import json;c=json.load(open('.rv/screen.json'));print('matrix='+json.dumps({'include':[dict(name=n,opts=o,nodes=c['nodes'],minutes=c['minutes']) for n,o in c['exps']]}))" >> "$GITHUB_OUTPUT"
+  play:
+    needs: plan
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          RUSTFLAGS="-C target-cpu=native" cargo build --release -q
+          cp target/release/chess-rust-engine engine
+          ./engine bench 12 | tail -1
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess
+      - name: play
+        run: |
+          T=""; for o in ${{ matrix.opts }}; do T="$T option.$o"; done
+          timeout -s INT ${{ matrix.minutes }}m ./fastchess -engine cmd=./engine name=test $T -engine cmd=./engine name=base \
+            -each tc=inf nodes=${{ matrix.nodes }} option.Hash=16 option.Threads=1 \
+            -rounds 4000 -games 2 -repeat -concurrency 4 -srand 777 -ratinginterval 0 \
+            -openings file=tools/openings_book.epd format=epd order=random \
+            -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
+            -maxmoves 300 -recover -pgnout file=g.pgn > log.txt 2>&1 || true
+          tail -8 log.txt
+          N='${{ matrix.name }}' python3 - <<'PY'
+          import re,math,os
+          w=d=l=0
+          for g in open('g.pgn').read().split('[Event ')[1:]:
+              wh=re.search(r'\[White "(.*?)"',g).group(1); r=re.search(r'\[Result "(.*?)"',g).group(1)
+              if r=='1/2-1/2': d+=1
+              elif r in('1-0','0-1'):
+                  if (r=='1-0')==(wh=='test'): w+=1
+                  else: l+=1
+          n=w+d+l; s=(w+d/2)/n; se=math.sqrt((w*(1-s)**2+d*(.5-s)**2+l*s*s))/n
+          el=lambda x:-400*math.log10(1/min(max(x,1e-6),1-1e-6)-1)
+          print(f"::notice title=screen::{os.environ['N']} {w}W {d}D {l}L n={n} elo={el(s):+.1f} +-{(el(s+1.96*se)-el(s-1.96*se))/2:.1f}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "screen-${{ matrix.name }}", path: g.pgn, retention-days: 30}
