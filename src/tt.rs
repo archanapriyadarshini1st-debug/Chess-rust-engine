@@ -59,7 +59,7 @@ impl TranspositionTable {
     pub fn new(mb: usize) -> TranspositionTable {
         let bytes = mb.max(1) * 1024 * 1024;
         let mut n = 1usize;
-        while n * std::mem::size_of::<Entry>() * 2 < bytes {
+        while n * std::mem::size_of::<Entry>() * 2 <= bytes {
             n *= 2;
         }
         n = n.max(1024);
@@ -127,7 +127,9 @@ impl TranspositionTable {
         let e = &self.table[idx];
         let old_data = e.data.load(Ordering::Relaxed);
         let old_key = e.key.load(Ordering::Relaxed);
-        let age = self.age.load(Ordering::Relaxed);
+        // only 6 bits are stored, so compare in the same width or every entry
+        // looks stale once the counter passes 63
+        let age = self.age.load(Ordering::Relaxed) & PACK_AGE as u8;
         let mut mv = mv;
         let replace = if old_key ^ old_data == hash {
             let (old_mv, _, old_depth, _, old_age) = unpack(old_data);
@@ -165,5 +167,29 @@ pub fn from_tt(score: i32, ply: i32) -> i32 {
         score + ply
     } else {
         score
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uses_the_requested_size() {
+        for mb in [1usize, 16, 64] {
+            let tt = TranspositionTable::new(mb);
+            assert_eq!(tt.table.len() * std::mem::size_of::<Entry>(), mb << 20);
+        }
+    }
+
+    #[test]
+    fn depth_preferred_replacement_survives_age_wrap() {
+        let tt = TranspositionTable::new(1);
+        for _ in 0..100 {
+            tt.new_search();
+        }
+        tt.store(42, Move::NONE, 1, 20, BOUND_EXACT);
+        tt.store(42, Move::NONE, 2, 1, BOUND_LOWER);
+        assert_eq!(tt.probe(42).unwrap().2, 20, "shallow store replaced a same-age deep entry");
     }
 }
