@@ -17,6 +17,8 @@ Fix: lower95 > -10 Elo at 10+0.1.
 ## Result
 94W 452D 94L (640): 0.0 [-14.6, +14.6]. In the integrated stack `cl/stack` (00792a5): +19.2 [+8.5, +29.9] vs 161881e, 1161 games (run 52058802804).
 
+Added after the isolated gate: fixed 20k nodes, 1000 games: 228W 516D 256L, -9.7 +-13.0. Not significant, but it leans negative.
+
 ## Decision
 HOLD on the isolated rule (640 games cannot resolve a -10 bound at Elo 0). Accept as a correctness fix after review.
 
