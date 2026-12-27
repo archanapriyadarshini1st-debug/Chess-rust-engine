@@ -115,8 +115,16 @@ pub fn run() {
                     match name.as_str() {
                         "Hash" => {
                             if let Some(v) = value.and_then(|s| s.parse().ok()) {
-                                engine.hash_mb = v;
-                                engine.tt = Arc::new(TranspositionTable::new(v));
+                                match TranspositionTable::try_new(v.min(65536)) {
+                                    Some(tt) => {
+                                        engine.hash_mb = v.min(65536);
+                                        engine.tt = Arc::new(tt);
+                                    }
+                                    None => println!(
+                                        "info string cannot allocate {v} MB hash, keeping {} MB",
+                                        engine.hash_mb
+                                    ),
+                                }
                             }
                         }
                         "MoveOverhead" => {

@@ -57,21 +57,28 @@ pub struct TranspositionTable {
 
 impl TranspositionTable {
     pub fn new(mb: usize) -> TranspositionTable {
+        Self::try_new(mb).expect("transposition table allocation")
+    }
+
+    /// `None` when the allocator refuses the size. The release profile aborts
+    /// on a failed infallible allocation, which forfeits the game.
+    pub fn try_new(mb: usize) -> Option<TranspositionTable> {
         let bytes = mb.max(1) * 1024 * 1024;
         let mut n = 1usize;
-        while n * std::mem::size_of::<Entry>() * 2 <= bytes {
+        while n <= bytes / (std::mem::size_of::<Entry>() * 2) {
             n *= 2;
         }
         n = n.max(1024);
-        let mut table = Vec::with_capacity(n);
+        let mut table = Vec::new();
+        table.try_reserve_exact(n).ok()?;
         for _ in 0..n {
             table.push(Entry::empty());
         }
-        TranspositionTable {
+        Some(TranspositionTable {
             table,
             mask: (n - 1) as u64,
             age: std::sync::atomic::AtomicU8::new(1),
-        }
+        })
     }
 
     pub fn resize(&mut self, mb: usize) {
