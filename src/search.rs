@@ -603,6 +603,8 @@ fn search(
         && !is_pv
         && !in_check
         && depth >= 3
+        // two passes in a row just repeat the position at reduced depth
+        && (ply == 0 || !td.ply_move[ply as usize - 1].is_none())
         && eval >= beta
         && pos.bb(pos.side, PieceType::Pawn) != pos.colors[pos.side.index()] ^ pos.bb(pos.side, PieceType::King)
         && !(tt_hit && tt_bound == BOUND_UPPER && tt_score < beta)
