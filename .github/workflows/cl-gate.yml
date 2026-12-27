@@ -1,0 +1,94 @@
+# Sharded fixed-length match gate. Edit .cl/gate.json on a cl/gate* branch and push.
+name: CL gate
+on:
+  push:
+    branches: ["cl/gate**"]
+    paths: [".cl/gate.json"]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          c=json.load(open('.cl/gate.json'))
+          inc=[dict(name=e['name'],test=e['test'],base=e['base'],rounds=e['rounds'],tc=c['tc'],shard=s)
+               for s in range(max(x['shards'] for x in c['exps'])) for e in c['exps'] if s<e['shards']]
+          print('matrix='+json.dumps({'include':inc}))
+          PY
+  play:
+    needs: plan
+    name: ${{ matrix.name }}-${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          build() { # sha out
+            git init -q "src_$2" && (cd "src_$2" && git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$1" \
+              && git checkout -q FETCH_HEAD && RUSTFLAGS="-C target-cpu=native" cargo build --release -q \
+              && ./target/release/chess-rust-engine bench 12 | tail -1) && cp "src_$2/target/release/chess-rust-engine" "engine_$2"
+          }
+          build "${{ matrix.test }}" test
+          case "${{ matrix.base }}" in
+            sf:*) curl -fsSL --retry 3 https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz -o sf.tgz
+                  mkdir sf && tar xzf sf.tgz -C sf && cp "$(find sf -type f -name 'stockfish*' -perm -u+x | head -1)" engine_base ;;
+            *) build "${{ matrix.base }}" base ;;
+          esac
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess engine_base
+          sha256sum engine_test engine_base src_test/tools/openings_book.epd; lscpu | grep "Model name"; rustc --version
+      - name: play
+        run: |
+          BOPT="option.Hash=16 option.Threads=1"
+          B="${{ matrix.base }}"
+          case "$B" in sf:max) ;; sf:*) BOPT="$BOPT option.UCI_LimitStrength=true option.UCI_Elo=${B#sf:}";; esac
+          mkdir out
+          timeout -s INT 26m ./fastchess -engine cmd=./engine_test name=test option.Hash=16 option.Threads=1 \
+            -engine cmd=./engine_base name=base $BOPT -each tc=${{ matrix.tc }} \
+            -rounds ${{ matrix.rounds }} -games 2 -repeat -concurrency 3 -srand $((9100+${{ matrix.shard }})) \
+            -openings file=src_test/tools/openings_book.epd format=epd order=random \
+            -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
+            -maxmoves 300 -recover -pgnout file=out/g.pgn > out/log.txt 2>&1 || true
+          tail -12 out/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "pgn-${{ matrix.name }}-${{ matrix.shard }}", path: out/, retention-days: 30}
+  report:
+    needs: play
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: "pgn-*", path: all}
+      - run: |
+          python3 - <<'PY'
+          import re,glob,math,collections
+          res=collections.defaultdict(lambda:[0,0,0,0])
+          for f in glob.glob('all/pgn-*/g.pgn'):
+              name=f.split('/')[1][4:].rsplit('-',1)[0]; r_=res[name]
+              for g in open(f).read().split('[Event ')[1:]:
+                  wh=re.search(r'\[White "(.*?)"',g).group(1); r=re.search(r'\[Result "(.*?)"',g).group(1)
+                  if re.search(r'time forfeit|illegal move|abandoned|stalled|loses on time|disconnect',g): r_[3]+=1
+                  if r=='1/2-1/2': r_[1]+=1
+                  elif r in('1-0','0-1'): r_[0 if (r=='1-0')==(wh=='test') else 2]+=1
+          def elo(s): s=min(max(s,1e-6),1-1e-6); return -400*math.log10(1/s-1)
+          out=[]
+          for n,(w,d,l,bad) in sorted(res.items()):
+              N=w+d+l
+              if not N: continue
+              s=(w+d/2)/N; se=math.sqrt((w*(1-s)**2+d*(.5-s)**2+l*s*s)/N/N)
+              out.append(f"{n}: {w}W {d}D {l}L n={N} score={100*s:.1f}% elo={elo(s):+.1f} [{elo(s-1.96*se):+.1f},{elo(s+1.96*se):+.1f}] bad={bad}")
+          print("::notice title=cl-gate::"+"%0A".join(out))
+          PY

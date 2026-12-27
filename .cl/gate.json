@@ -1,0 +1,30 @@
+{
+ "parallel": 20,
+ "tc": "10+0.1",
+ "exps": [
+  {
+   "name": "stack",
+   "test": "00792a59e5c38dbc84a3062eb6583f190365abdc",
+   "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc",
+   "shards": 8,
+   "rounds": 80,
+   "rule": "bundle: pass if lower95 > -10"
+  },
+  {
+   "name": "stack3000",
+   "test": "00792a59e5c38dbc84a3062eb6583f190365abdc",
+   "base": "sf:3000",
+   "shards": 6,
+   "rounds": 80,
+   "rule": "no regression vs main3000 (overlapping intervals or better)"
+  },
+  {
+   "name": "main3000",
+   "test": "161881ecf942241d54ef4674d3f0bde8b32b2ebc",
+   "base": "sf:3000",
+   "shards": 6,
+   "rounds": 80,
+   "rule": "baseline ladder rung"
+  }
+ ]
+}
