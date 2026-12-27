@@ -1,0 +1,46 @@
+{
+ "parallel": 20,
+ "tc": "10+0.1",
+ "exps": [
+  {
+   "name": "see",
+   "test": "06607aa5d13ab24da630a0d004ed493e39136c4f",
+   "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc",
+   "shards": 4,
+   "rounds": 80,
+   "rule": "fix: pass if Elo lower95 > -10"
+  },
+  {
+   "name": "rep",
+   "test": "cdf6a3736d1e1f43be07b2b65eb8f05a376d68bf",
+   "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc",
+   "shards": 4,
+   "rounds": 80,
+   "rule": "fix: pass if lower95 > -10"
+  },
+  {
+   "name": "ttfix",
+   "test": "f1092f9e203b3aea431891bdb6993b6ea718334b",
+   "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc",
+   "shards": 4,
+   "rounds": 80,
+   "rule": "fix: pass if lower95 > -10"
+  },
+  {
+   "name": "capqs",
+   "test": "dc8c5b195fa8006edf32625cb2adbc563aee98fd",
+   "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc",
+   "shards": 4,
+   "rounds": 80,
+   "rule": "strength: pass if lower95 > 0"
+  },
+  {
+   "name": "time28",
+   "test": "9b4d47555ee92b26abbee523973997924d1d58f9",
+   "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc",
+   "shards": 4,
+   "rounds": 80,
+   "rule": "strength: pass if lower95 > 0"
+  }
+ ]
+}
