@@ -170,6 +170,13 @@ impl ThreadData {
         self.repetition_floor = 0;
     }
 
+    /// This thread's nodes plus what the helpers have published (main thread
+    /// only; helpers publish in steps of 2048). Equals `nodes` with one thread.
+    #[inline]
+    fn total_nodes(&self) -> u64 {
+        self.nodes + self.time.helper_nodes.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     #[inline]
     fn should_stop(&self) -> bool {
         if self.time.stopped() {
@@ -181,7 +188,7 @@ impl ThreadData {
             }
             return false;
         }
-        if self.nodes >= self.time.max_nodes {
+        if self.total_nodes() >= self.time.max_nodes {
             self.time.request_stop();
             return true;
         }
@@ -1048,7 +1055,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
         if !td.helper && td.time.soft_expired_scaled(scale) {
             break;
         }
-        if !td.helper && td.nodes >= td.time.max_nodes {
+        if !td.helper && td.total_nodes() >= td.time.max_nodes {
             break;
         }
     }
