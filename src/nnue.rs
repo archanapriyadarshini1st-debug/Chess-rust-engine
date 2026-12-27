@@ -91,6 +91,15 @@ fn sub_row(acc: &mut [i16], row: &[i16]) {
     }
 }
 
+/// acc += add - sub in one pass: one load and one store per element instead of
+/// two of each. Idea from Agent NG's kernel (2f67642).
+#[inline(always)]
+fn add_sub_row(acc: &mut [i16], add: &[i16], sub: &[i16]) {
+    for ((a, x), y) in acc.iter_mut().zip(add).zip(sub) {
+        *a = a.wrapping_add(*x).wrapping_sub(*y);
+    }
+}
+
 fn scalar_dot(acc: &[i16], w: &[i16]) -> i64 {
     acc.iter()
         .zip(w)
@@ -188,25 +197,40 @@ impl Network {
             e.acc.extend_from_slice(&self.ft_b);
             e.bb = [0; 12];
         }
+        // (piece plane, square) of every feature to switch on / off. A rebuild
+        // adds at most one entry per man and an update is smaller than that.
+        let mut adds = [(0u8, 0u8); 64];
+        let mut subs = [(0u8, 0u8); 64];
+        let (mut na, mut ns) = (0usize, 0usize);
         for k in 0..12 {
             let diff = e.bb[k] ^ cur[k];
             if diff == 0 {
                 continue;
             }
-            let (color, ty) = (k / 6, k % 6);
             let mut add = diff & cur[k];
             while add != 0 {
-                let s = add.trailing_zeros() as usize;
+                adds[na] = (k as u8, add.trailing_zeros() as u8);
+                na += 1;
                 add &= add - 1;
-                add_row(&mut e.acc, self.row(p, kb, flip, color, ty, s));
             }
             let mut rem = diff & e.bb[k];
             while rem != 0 {
-                let s = rem.trailing_zeros() as usize;
+                subs[ns] = (k as u8, rem.trailing_zeros() as u8);
+                ns += 1;
                 rem &= rem - 1;
-                sub_row(&mut e.acc, self.row(p, kb, flip, color, ty, s));
             }
             e.bb[k] = cur[k];
+        }
+        let row = |(k, s): (u8, u8)| self.row(p, kb, flip, k as usize / 6, k as usize % 6, s as usize);
+        let pairs = na.min(ns);
+        for i in 0..pairs {
+            add_sub_row(&mut e.acc, row(adds[i]), row(subs[i]));
+        }
+        for &f in &adds[pairs..na] {
+            add_row(&mut e.acc, row(f));
+        }
+        for &f in &subs[pairs..ns] {
+            sub_row(&mut e.acc, row(f));
         }
     }
 
