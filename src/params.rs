@@ -55,7 +55,7 @@ tunables! {
     // --- reverse futility pruning ---
     rfp_margin,         "RfpMargin",          64,     20,   200,    6;
     rfp_improving,      "RfpImproving",       45,      0,   150,    5;
-    rfp_depth,          "RfpDepth",            4,      3,    12,    1;
+    rfp_depth,          "RfpDepth",            3,      3,    12,    1;
     // --- null move pruning ---
     nmp_base,           "NmpBase",             3,      1,     6,    1;
     nmp_depth_div,      "NmpDepthDiv",         4,      2,    10,    1;
