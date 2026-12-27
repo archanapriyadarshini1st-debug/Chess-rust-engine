@@ -39,7 +39,7 @@ jobs:
           T=""; for o in ${{ matrix.opts }}; do T="$T option.$o"; done
           timeout -s INT ${{ matrix.minutes }}m ./fastchess -engine cmd=./engine name=test $T -engine cmd=./engine name=base \
             -each tc=inf nodes=${{ matrix.nodes }} option.Hash=16 option.Threads=1 \
-            -rounds 4000 -games 2 -repeat -concurrency 4 -srand 777 -ratinginterval 0 \
+            -rounds 4000 -games 2 -repeat -concurrency 4 -srand 4321 -ratinginterval 0 \
             -openings file=tools/openings_book.epd format=epd order=random \
             -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
             -maxmoves 300 -recover -pgnout file=g.pgn > log.txt 2>&1 || true
