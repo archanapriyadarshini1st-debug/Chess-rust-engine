@@ -15,10 +15,10 @@ jobs:
       - uses: actions/checkout@v4
       - id: p
         run: |
-          python3 -c "import json;c=json.load(open('.rv/screen.json'));print('matrix='+json.dumps({'include':[dict(name=n,opts=o,nodes=c['nodes'],minutes=c['minutes']) for n,o in c['exps']]}))" >> "$GITHUB_OUTPUT"
+          python3 -c "import json;c=json.load(open('.rv/screen.json'));print('matrix='+json.dumps({'include':[dict(name=n,opts=o,shard=k,nodes=c['nodes'],minutes=c['minutes']) for n,o in c['exps'] for k in range(c.get('shards',1))]}))" >> "$GITHUB_OUTPUT"
   play:
     needs: plan
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }}-${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -39,7 +39,7 @@ jobs:
           T=""; for o in ${{ matrix.opts }}; do T="$T option.$o"; done
           timeout -s INT ${{ matrix.minutes }}m ./fastchess -engine cmd=./engine name=test $T -engine cmd=./engine name=base \
             -each tc=inf nodes=${{ matrix.nodes }} option.Hash=16 option.Threads=1 \
-            -rounds 4000 -games 2 -repeat -concurrency 4 -srand 4321 -ratinginterval 0 \
+            -rounds 4000 -games 2 -repeat -concurrency 4 -srand $((60000+${{ matrix.shard }})) -ratinginterval 0 \
             -openings file=tools/openings_book.epd format=epd order=random \
             -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
             -maxmoves 300 -recover -pgnout file=g.pgn > log.txt 2>&1 || true
@@ -59,4 +59,4 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "screen-${{ matrix.name }}", path: g.pgn, retention-days: 30}
+        with: {name: "screen-${{ matrix.name }}-${{ matrix.shard }}", path: g.pgn, retention-days: 30}
