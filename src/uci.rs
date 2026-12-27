@@ -114,7 +114,7 @@ pub fn run() {
                     let value = value_i.map(|v| toks[v + 1..].join(" "));
                     match name.as_str() {
                         "Hash" => {
-                            if let Some(v) = value.and_then(|s| s.parse().ok()) {
+                            if let Some(v) = value.and_then(|s| s.parse::<usize>().ok()) {
                                 match TranspositionTable::try_new(v.min(65536)) {
                                     Some(tt) => {
                                         engine.hash_mb = v.min(65536);
