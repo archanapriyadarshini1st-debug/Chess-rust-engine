@@ -15,7 +15,7 @@ Fix: lower95 > -10 Elo at 10+0.1.
 25/25 tests incl. `tests/see_pawns.rs` (fails on the old code). bench 430115 / 1168464 / 2011527.
 
 ## Result
-96W 456D 88L (640): +4.3 [-10.1, +18.8]. Fixed nodes (partial run): 180W 506D 176L, +1.6 +-14.9. In the integrated stack `cl/stack` (00792a5): +19.2 [+8.5, +29.9] vs 161881e, 1161 games (run 52058802804).
+96W 456D 88L (640): +4.3 [-10.1, +18.8]. Fixed 20k nodes: 215W 577D 208L (1000), +2.4 +-14.1. In the integrated stack `cl/stack` (00792a5): +19.2 [+8.5, +29.9] vs 161881e, 1161 games (run 52058802804).
 
 ## Decision
 HOLD on the isolated rule (missed by 0.1 Elo). The bug is demonstrated by a test and the integrated stack passes; reviewer to decide.
