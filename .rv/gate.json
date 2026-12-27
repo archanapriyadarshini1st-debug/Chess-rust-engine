@@ -1,0 +1,42 @@
+{
+ "tc": "10+0.1",
+ "minutes": 25,
+ "exps": [
+  {
+   "name": "smp2",
+   "test": "5df94df92a4fc8278f955bf768e5ccb26f9c4e83",
+   "base": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb",
+   "rounds": 2000,
+   "shards": 8,
+   "topts": "option.Threads=2",
+   "conc": 2
+  },
+  {
+   "name": "smp4",
+   "test": "5df94df92a4fc8278f955bf768e5ccb26f9c4e83",
+   "base": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb",
+   "rounds": 2000,
+   "shards": 6,
+   "topts": "option.Threads=4",
+   "conc": 1
+  },
+  {
+   "name": "main-sf2000",
+   "test": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb",
+   "base": "sf:2000",
+   "rounds": 2000,
+   "shards": 2,
+   "topts": "option.Threads=1",
+   "conc": 3
+  },
+  {
+   "name": "main-sf2400",
+   "test": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb",
+   "base": "sf:2400",
+   "rounds": 2000,
+   "shards": 2,
+   "topts": "option.Threads=1",
+   "conc": 3
+  }
+ ]
+}
