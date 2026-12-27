@@ -282,15 +282,17 @@ impl Network {
 
 fn load() -> Option<Network> {
     if let Ok(path) = std::env::var("CRE_NNUE_FILE") {
+        // An explicitly requested net that cannot be used must not turn into a silent
+        // hand-crafted-eval run: every match or benchmark after it would be mislabelled.
         return match std::fs::read(&path).map_err(|e| e.to_string()).and_then(|b| Network::parse(&b)) {
             Ok(n) => Some(n),
             Err(e) => {
                 eprintln!("info string NNUE file {path}: {e}");
-                None
+                std::process::exit(2);
             }
         };
     }
-    Network::parse(EMBEDDED).ok()
+    Some(Network::parse(EMBEDDED).expect("embedded net is not a valid CRN2 file"))
 }
 
 pub fn net() -> Option<&'static Network> {
@@ -346,6 +348,12 @@ mod tests {
             v.extend_from_slice(&out_b.to_le_bytes());
         }
         v
+    }
+
+    #[test]
+    fn embedded_net_is_valid_crn2() {
+        Network::parse(EMBEDDED).expect("nets/default.nnue");
+        assert!(Network::parse(b"CRN1aaaaaaaaaaaaaaaaaaaaaaaaaaaa").is_err());
     }
 
     #[test]

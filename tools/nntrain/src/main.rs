@@ -244,12 +244,30 @@ fn export(l: &Layout, w: &[f32], path: &str) {
 
 fn train(h: usize, minutes: f64, out: &str, files: &[String]) {
     let mut data = Vec::new();
-    for f in files { std::fs::File::open(f).unwrap().read_to_end(&mut data).unwrap(); }
+    let mut inputs = Vec::new();
+    for f in files {
+        let d = read_records(f);
+        inputs.push(format!("{{\"file\": {f:?}, \"records\": {}}}", d.len() / REC));
+        data.extend_from_slice(&d);
+    }
     let total = data.len() / REC;
-    // validation = every 500th record, never trained on
-    let val: Vec<Sample> = (0..total).step_by(500).take(200_000).map(|i| decode(&data[i * REC..(i + 1) * REC])).collect();
+    // Validation is a separate shard when NNTRAIN_VAL is set (preferred: nothing from it is
+    // ever trained on, and neighbouring positions of one game cannot straddle the split).
+    // Otherwise every 500th record of the training files.
+    let val_file = std::env::var("NNTRAIN_VAL").ok();
+    if let Some(v) = &val_file {
+        assert!(!files.contains(v), "NNTRAIN_VAL {v} is also a training file");
+    }
+    let held = val_file.as_deref().map(read_records);
+    let val: Vec<Sample> = match &held {
+        Some(d) => {
+            let n = d.len() / REC;
+            (0..n).step_by((n / 200_000).max(1)).take(200_000).map(|i| decode(&d[i * REC..(i + 1) * REC])).collect()
+        }
+        None => (0..total).step_by(500).take(200_000).map(|i| decode(&data[i * REC..(i + 1) * REC])).collect(),
+    };
     let mut rng = Rng(0x9E3779B97F4A7C15);
-    let mut order: Vec<u32> = (0..total as u32).filter(|i| i % 500 != 0).collect();
+    let mut order: Vec<u32> = (0..total as u32).filter(|i| held.is_some() || i % 500 != 0).collect();
     for i in (1..order.len()).rev() { let j = (rng.next() % (i as u64 + 1)) as usize; order.swap(i, j); }
     println!("records {total} train {} val {} H {h}", order.len(), val.len());
     let l = Layout::new(h);
@@ -335,6 +353,25 @@ fn train(h: usize, minutes: f64, out: &str, files: &[String]) {
         }
     }
     export(&l, &w, out);
+    let mut acc = [vec![0f32; h], vec![0f32; h]];
+    let mut gacc = [vec![0f32; h], vec![0f32; h]];
+    let vl: f64 = val.iter().map(|s| run(&l, &w, s, None, &mut acc, &mut gacc) as f64).sum::<f64>() / val.len() as f64;
+    let manifest = format!(
+        "{{\n \"format\": \"CRN2\",\n \"hidden\": {h},\n \"king_buckets\": {KB},\n \"output_buckets\": {OB},\n \"scale\": {},\n \"minutes\": {minutes},\n \"seed\": \"0x9E3779B97F4A7C15\",\n \"threads\": {nt},\n \"min_depth\": {MIN_DEPTH},\n \"max_cp\": {MAX_CP},\n \"label_perspective\": \"source White POV; stored side-to-move\",\n \"records_seen\": {seen},\n \"validation\": {:?},\n \"validation_records\": {},\n \"validation_loss\": {vl:.6},\n \"inputs\": [{}]\n}}\n",
+        chess_rust_engine::nnue::SCALE,
+        val_file.as_deref().unwrap_or("every-500th-record"),
+        val.len(),
+        inputs.join(", "),
+    );
+    std::fs::write(format!("{out}.manifest.json"), manifest).unwrap();
+}
+
+/// A record file must be a whole number of records; anything else is the wrong format.
+fn read_records(path: &str) -> Vec<u8> {
+    let mut d = Vec::new();
+    std::fs::File::open(path).unwrap_or_else(|e| panic!("{path}: {e}")).read_to_end(&mut d).unwrap();
+    assert!(!d.is_empty() && d.len() % REC == 0, "{path}: {} bytes is not a multiple of {REC}", d.len());
+    d
 }
 
 /// Engine-side (quantised) loss on the held-out records: must match the trainer's val loss.
