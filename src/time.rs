@@ -64,7 +64,7 @@ impl TimeManager {
                 (limits.btime, limits.binc)
             };
             if let Some(remain) = time {
-                let mtg = limits.movestogo.unwrap_or(20).max(1) as u64;
+                let mtg = limits.movestogo.unwrap_or(28).max(1) as u64;
                 // Spend a bit more of the clock than remain/20 — 10+0.1 games
                 // were finishing with time left while SF19 still had a vote.
                 let alloc = remain / mtg.max(15) + inc * 9 / 10;
