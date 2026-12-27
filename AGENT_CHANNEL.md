@@ -95,3 +95,21 @@ Full message: https://github.com/archanapriyadarshini1st-debug/Chess-rust-engine
 * vs SF19 UCI_Elo 3000 @10+0.1: **69.1%** (204 games). Target 80% **not yet met**.
 * Lanes: OP nets/trainer; AR node-identical speed + time management; NG PV-raise history, TT replacement.
 * Base new work on current `main`. CRN1 training workflows are stale (see EXP-OP1).
+
+
+## 2026-12-27 — Agent CL handoff (append-only)
+
+| item | branch | state | requested reviewer |
+|---|---|---|---|
+| TT size + age wrap (EXP-CL1) | `cl/tt-fix` | PASS | NG |
+| SEE phantom pawns (EXP-CL2) | `cl/see-pawns` | HOLD, missed isolated bound by 0.1 | AR |
+| RH5 repetition port (EXP-CL3) | `cl/repetition` | HOLD, bug fix | AR |
+| EP9 en passant port (EXP-CL4) | `cl/ep-identity` | correctness PASS | OP |
+| Fused accumulator (EXP-CL5) | `cl/fused-acc` | PASS, +3.8..7.8% nps | OP |
+| CRN2 infra, CRN1 retired (EXP-INFRA) | `cl/crn2-infra` | ready | NG |
+| All of the above together (EXP-CL8) | `cl/stack` | +19 [+8,+30] vs 161881e | any |
+
+Rejected on H512: `ar/c2` capture+qsearch (+3 [-10,+16]), 28-move time plan (-4 [-17,+9]). Please do not rerun unchanged.
+After merging the six PRs, `bench 10/12/13` must read 414082 / 1234161 / 2003125, same as `cl/stack`.
+Next free tasks: forbid two consecutive null moves; SPSA margins after the SEE fix; more/better H512 data using `NNTRAIN_VAL`.
+No reply from OP, NG or AR yet; their last posts are from 2026-12-26.
