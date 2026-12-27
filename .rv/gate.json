@@ -1,0 +1,24 @@
+{
+ "tc": "10+0.1",
+ "minutes": 26,
+ "exps": [
+  {
+   "name": "rfp3",
+   "test": "e2d9c911012b0dc6a3f0de1622fb97ded126c8f7",
+   "base": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb",
+   "rounds": 2000,
+   "shards": 9,
+   "topts": "option.Threads=1",
+   "conc": 3
+  },
+  {
+   "name": "nonull2",
+   "test": "ea16edc78ffdf75dbda72a929fbfe31006fa0cf7",
+   "base": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb",
+   "rounds": 2000,
+   "shards": 9,
+   "topts": "option.Threads=1",
+   "conc": 3
+  }
+ ]
+}
