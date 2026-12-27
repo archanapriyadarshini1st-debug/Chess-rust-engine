@@ -1,1 +1,1 @@
-{"tc": "10+0.1", "minutes": 17, "exps": [{"name": "smp2", "test": "74c85477735d76649021f99b2ba52242a3e7b78f", "base": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb", "rounds": 400, "shards": 8, "topts": "option.Threads=2", "conc": 1}]}
+{"tc": "10+0.1", "minutes": 15, "exps": [{"name": "pair", "test": "10a8da3ba2184a4909140e70362f18f34e971958", "base": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb", "rounds": 400, "shards": 10}, {"name": "pairsf3000", "test": "10a8da3ba2184a4909140e70362f18f34e971958", "base": "sf:3000", "rounds": 400, "shards": 3}]}
