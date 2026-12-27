@@ -62,11 +62,11 @@ tunables! {
     nmp_eval_div,       "NmpEvalDiv",        195,     60,   500,   20;
     // --- move-count / history / SEE / futility pruning ---
     lmp_base,           "LmpBase",             4,      2,    10,    1;
-    hist_prune,         "HistPrune",        2424,    500,  6000,  250;
+    hist_prune,         "HistPrune",        4500,    500,  6000,  250;
     see_quiet,          "SeeQuiet",           22,      5,    80,    4;
     see_capture,        "SeeCapture",        93,     30,   250,   10;
     futility_margin,    "FutilityMargin",    122,     40,   300,   10;
-    futility_depth,     "FutilityDepth",       6,      2,    10,    1;
+    futility_depth,     "FutilityDepth",       9,      2,    10,    1;
     // --- singular extension ---
     se_margin,          "SeMargin",           34,     10,   120,    5;
     // --- late move reductions (scale is x100: 45 == 0.45) ---
