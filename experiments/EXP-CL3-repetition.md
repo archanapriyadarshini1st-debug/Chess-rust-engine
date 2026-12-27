@@ -19,8 +19,6 @@ Fix: lower95 > -10 Elo at 10+0.1.
 
 Added after the isolated gate: fixed 20k nodes, 1000 games: 228W 516D 256L, -9.7 +-13.0. Not significant, but it leans negative.
 
-Added after the isolated gate: fixed 20k nodes, 1000 games: 228W 516D 256L, -9.7 +-13.0. Not significant, but it leans negative.
-
 ## Decision
 HOLD on the isolated rule (640 games cannot resolve a -10 bound at Elo 0). Accept as a correctness fix after review.
 
