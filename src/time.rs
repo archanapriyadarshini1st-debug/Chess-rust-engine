@@ -1,7 +1,7 @@
 //! Soft/hard time bounds, matching the Reckless / Stockfish time model:
 //! remaining/20 + increment*0.8, with move-overhead and stability hooks.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug)]
@@ -42,6 +42,8 @@ pub struct TimeManager {
     pub infinite: bool,
     pub stop: AtomicBool,
     pub overhead_ms: u64,
+    /// Nodes searched by Lazy SMP helper threads (reporting only).
+    pub helper_nodes: AtomicU64,
 }
 
 impl TimeManager {
@@ -89,6 +91,7 @@ impl TimeManager {
             infinite,
             stop: AtomicBool::new(false),
             overhead_ms,
+            helper_nodes: AtomicU64::new(0),
         }
     }
 

@@ -4,7 +4,7 @@
 use crate::board::{parse_uci_move, Position, START_FEN};
 use crate::eval::evaluate;
 use crate::perft::{divide, perft};
-use crate::search::{bench, iterative_deepening, ThreadData};
+use crate::search::{bench, lazy_smp, ThreadData};
 use crate::time::{Limits, TimeManager};
 use crate::tt::TranspositionTable;
 use crate::types::Color;
@@ -23,6 +23,7 @@ pub struct Engine {
     tt: Arc<TranspositionTable>,
     hash_mb: usize,
     overhead_ms: u64,
+    threads: usize,
 }
 
 impl Engine {
@@ -33,6 +34,7 @@ impl Engine {
             tt: Arc::new(TranspositionTable::new(16)),
             hash_mb: 16,
             overhead_ms: 20,
+            threads: 1,
         }
     }
 
@@ -61,6 +63,8 @@ pub fn run() {
     // Learned move-ordering tables survive between `go` commands of one game.
     let persist: Arc<Mutex<Option<Box<ThreadData>>>> = Arc::new(Mutex::new(None));
 
+    let helpers: Arc<Mutex<Vec<Box<ThreadData>>>> = Arc::new(Mutex::new(Vec::new()));
+
     fn wait_search(job: &mut Option<(Arc<TimeManager>, JoinHandle<()>)>) {
         if let Some((tm, handle)) = job.take() {
             tm.request_stop();
@@ -81,7 +85,7 @@ pub fn run() {
                 println!("id name {} {}", ENGINE_NAME, ENGINE_VERSION);
                 println!("id author {}", ENGINE_AUTHOR);
                 println!("option name Hash type spin default 16 min 1 max 65536");
-                println!("option name Threads type spin default 1 min 1 max 1");
+                println!("option name Threads type spin default 1 min 1 max 256");
                 println!("option name MoveOverhead type spin default 20 min 0 max 5000");
                 println!("option name Clear Hash type button");
                 println!("option name UseNNUE type check default true");
@@ -98,6 +102,7 @@ pub fn run() {
                 wait_search(&mut search_job);
                 engine.tt.clear();
                 *persist.lock().unwrap() = None;
+                helpers.lock().unwrap().clear();
                 engine.pos = Position::startpos();
                 engine.reset_hist();
             }
@@ -117,6 +122,13 @@ pub fn run() {
                             if let Some(v) = value.and_then(|s| s.parse().ok()) {
                                 engine.hash_mb = v;
                                 engine.tt = Arc::new(TranspositionTable::new(v));
+                            }
+                        }
+                        "Threads" => {
+                            if let Some(v) = value.and_then(|s| s.trim().parse::<usize>().ok()) {
+                                wait_search(&mut search_job);
+                                engine.threads = v.clamp(1, 256);
+                                helpers.lock().unwrap().clear();
                             }
                         }
                         "MoveOverhead" => {
@@ -255,8 +267,15 @@ pub fn run() {
                 let pos = engine.pos;
                 let tm_for_job = tm.clone();
                 let persist_job = persist.clone();
+                let helpers_job = helpers.clone();
+                let n_helpers = engine.threads - 1;
                 let handle = thread::spawn(move || {
-                    let res = iterative_deepening(&pos, &mut td, use_book);
+                    let mut helpers = helpers_job.lock().unwrap();
+                    while helpers.len() < n_helpers {
+                        helpers.push(Box::new(ThreadData::new(td.tt.clone(), td.time.clone())));
+                    }
+                    let res = lazy_smp(&pos, &mut td, &mut helpers, use_book);
+                    drop(helpers);
                     *persist_job.lock().unwrap() = Some(td);
                     println!("bestmove {}", res.best);
                     let _ = io::stdout().flush();
