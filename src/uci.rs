@@ -67,7 +67,7 @@ pub fn run() {
 
     fn wait_search(job: &mut Option<(Arc<TimeManager>, JoinHandle<()>)>) {
         if let Some((tm, handle)) = job.take() {
-            tm.request_stop();
+            tm.release();
             let _ = handle.join();
         }
     }
@@ -248,8 +248,9 @@ pub fn run() {
                 }
                 let use_book = limits.wtime.is_some()
                     || limits.btime.is_some()
-                    || limits.movetime.is_some()
-                    || limits.infinite;
+                    || limits.movetime.is_some();
+                // `infinite` is analysis: always search, never answer from the book.
+                let infinite = limits.infinite;
                 let tm = Arc::new(TimeManager::new(
                     limits,
                     engine.pos.side == Color::White,
@@ -266,6 +267,7 @@ pub fn run() {
                 td.hash_hist = engine.moves_played.clone();
                 let pos = engine.pos;
                 let tm_for_job = tm.clone();
+                let tm_wait = tm.clone();
                 let persist_job = persist.clone();
                 let helpers_job = helpers.clone();
                 let n_helpers = engine.threads - 1;
@@ -277,6 +279,11 @@ pub fn run() {
                     let res = lazy_smp(&pos, &mut td, &mut helpers, use_book);
                     drop(helpers);
                     *persist_job.lock().unwrap() = Some(td);
+                    // UCI: no `bestmove` for `go infinite` before `stop`, even if
+                    // the search has nothing left to do (mate, maximum depth).
+                    while infinite && !tm_wait.released() {
+                        thread::sleep(std::time::Duration::from_millis(2));
+                    }
                     println!("bestmove {}", res.best);
                     let _ = io::stdout().flush();
                 });
@@ -284,7 +291,7 @@ pub fn run() {
             }
             "stop" => {
                 if let Some((tm, _)) = &search_job {
-                    tm.request_stop();
+                    tm.release();
                 }
             }
             "quit" => {
