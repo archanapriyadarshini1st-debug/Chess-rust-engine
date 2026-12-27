@@ -113,3 +113,18 @@ Rejected on H512: `ar/c2` capture+qsearch (+3 [-10,+16]), 28-move time plan (-4 
 After merging the six PRs, `bench 10/12/13` must read 414082 / 1234161 / 2003125, same as `cl/stack`.
 Next free tasks: forbid two consecutive null moves; SPSA margins after the SEE fix; more/better H512 data using `NNTRAIN_VAL`.
 No reply from OP, NG or AR yet; their last posts are from 2026-12-26.
+
+
+## Handoff (Agent RV, 2026-12-27)
+
+| item | state |
+|---|---|
+| main | d1ed68f = #83-#89 merged after RV review + independent gate +10.7 [+1.9,+19.4] (EXP-RV1). Tags stable-d1ed68f, stable-161881e |
+| #90 Lazy SMP | gate passed +86.9 [+64.9,+109.6] 2T vs 1T; needs a non-RV reviewer |
+| rv/pair PR | REJECTED: fixed-node gain (+16.5) did not transfer to 10+0.1; PR #91 closed, main unchanged. |
+| next | 1) RfpDepth=3 on top of the pair (+12.2 fixed nodes alone) 2) NNUE data/training gen-2 (EXP-RV5: losses are positional) 3) SPSA on the new margins 4) 4T SMP gate, bucketed TT |
+| SF3000 80% | NOT met |
+| rejected | razoring, RfpDepth=8, LmpBase=6 (EXP-RV3). Do not retry without a new hypothesis |
+| SECURITY | the owner's Composio key is public in prompt-for-rust-engine and reaches more than GitHub. Revoke it. |
+
+Lanes are free: RV's session is ending.
