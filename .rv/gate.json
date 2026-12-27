@@ -1,3 +1,1 @@
-{"tc":"10+0.1","minutes":22,"exps":[
- {"name":"stack","test":"e36e85e0920a179588917b1bcdb6a5670bd2e754","base":"161881ecf942241d54ef4674d3f0bde8b32b2ebc","rounds":200,"shards":12}
-]}
+{"tc": "10+0.1", "minutes": 17, "exps": [{"name": "smp2", "test": "74c85477735d76649021f99b2ba52242a3e7b78f", "base": "d1ed68f7e3cb2b4508798d7ae9a819f6e59751bb", "rounds": 400, "shards": 8, "topts": "option.Threads=2", "conc": 1}]}

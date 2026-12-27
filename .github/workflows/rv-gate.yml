@@ -18,7 +18,7 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
           c=json.load(open('.rv/gate.json'))
-          inc=[dict(name=e['name'],test=e['test'],base=e['base'],rounds=e['rounds'],tc=c['tc'],minutes=c['minutes'],shard=s)
+          inc=[dict(name=e['name'],test=e['test'],base=e['base'],rounds=e['rounds'],tc=c['tc'],minutes=c['minutes'],topts=e.get('topts','option.Threads=1'),conc=e.get('conc',3),shard=s)
                for s in range(max(x['shards'] for x in c['exps'])) for e in c['exps'] if s<e['shards']]
           print('matrix='+json.dumps({'include':inc}))
           PY
@@ -55,9 +55,9 @@ jobs:
           B="${{ matrix.base }}"
           case "$B" in sf:max) ;; sf:*) BOPT="$BOPT option.UCI_LimitStrength=true option.UCI_Elo=${B#sf:}";; esac
           mkdir out
-          timeout -s INT ${{ matrix.minutes }}m ./fastchess -engine cmd=./engine_test name=test option.Hash=16 option.Threads=1 \
+          timeout -s INT ${{ matrix.minutes }}m ./fastchess -engine cmd=./engine_test name=test option.Hash=16 ${{ matrix.topts }} \
             -engine cmd=./engine_base name=base $BOPT -each tc=${{ matrix.tc }} \
-            -rounds ${{ matrix.rounds }} -games 2 -repeat -concurrency 3 -srand $((20000+${{ matrix.shard }})) \
+            -rounds ${{ matrix.rounds }} -games 2 -repeat -concurrency ${{ matrix.conc }} -srand $((30000+${{ matrix.shard }})) \
             -openings file=src_test/tools/openings_book.epd format=epd order=random \
             -draw movenumber=40 movecount=8 score=10 -resign movecount=4 score=800 twosided=true \
             -maxmoves 300 -recover -pgnout file=out/g.pgn > out/log.txt 2>&1 || true
