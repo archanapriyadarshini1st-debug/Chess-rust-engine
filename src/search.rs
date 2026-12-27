@@ -39,6 +39,8 @@ pub struct ThreadData {
     pub score: i32,
     pub check_nodes: u64,
     pub silent: bool,
+    /// Lazy SMP helper: fills the shared TT; only the main thread manages time.
+    pub helper: bool,
     /// capture history [moving piece 12][to 64][victim 6]
     pub cap_hist: Vec<i16>,
     /// continuation history [prev piece 13][prev to 64][piece 12][to 64]
@@ -131,6 +133,7 @@ impl ThreadData {
             score: 0,
             check_nodes: 0,
             silent: false,
+            helper: false,
             cap_hist: vec![0; 12 * 64 * 6],
             cont_hist: vec![0; 13 * 64 * 12 * 64],
             stack_pc: [12; MAX_PLY],
@@ -171,6 +174,12 @@ impl ThreadData {
     fn should_stop(&self) -> bool {
         if self.time.stopped() {
             return true;
+        }
+        if self.helper {
+            if self.nodes & 2047 == 0 {
+                self.time.helper_nodes.fetch_add(2048, std::sync::atomic::Ordering::Relaxed);
+            }
+            return false;
         }
         if self.nodes >= self.time.max_nodes {
             self.time.request_stop();
@@ -893,7 +902,9 @@ pub fn next_stability(prev: Move, best: Move, stable: i32) -> i32 {
 }
 
 pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) -> SearchResult {
-    td.tt.new_search();
+    if !td.helper {
+        td.tt.new_search();
+    }
     td.nodes = 0;
     td.root_nodes.iter_mut().for_each(|x| *x = 0);
     td.best = Move::NONE;
@@ -948,7 +959,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
         let mut score;
         loop {
             score = search(pos, td, alpha, beta, depth, 0, true, false, Move::NONE);
-            if td.time.stopped() || td.time.hard_expired() {
+            if td.time.stopped() || (!td.helper && td.time.hard_expired()) {
                 break;
             }
             if score <= alpha {
@@ -966,7 +977,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
                 beta = INF;
             }
         }
-        if td.time.stopped() || td.time.hard_expired() {
+        if td.time.stopped() || (!td.helper && td.time.hard_expired()) {
             break;
         }
 
@@ -981,7 +992,8 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
         }
 
         let elapsed = td.time.elapsed().as_millis().max(1);
-        let nps = td.nodes as u128 * 1000 / elapsed as u128;
+        let nodes = td.nodes + td.time.helper_nodes.load(std::sync::atomic::Ordering::Relaxed);
+        let nps = nodes as u128 * 1000 / elapsed as u128;
         let mut pv_s = String::new();
         for m in &last_pv {
             pv_s.push(' ');
@@ -1003,7 +1015,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
                 depth,
                 td.seldepth,
                 score_str,
-                td.nodes,
+                nodes,
                 nps,
                 elapsed,
                 pv_s
@@ -1033,10 +1045,10 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
             scale *= 1.0 + ((prev_score - score - 10) as f64 / 120.0).min(0.6);
         }
         prev_score = score;
-        if td.time.soft_expired_scaled(scale) {
+        if !td.helper && td.time.soft_expired_scaled(scale) {
             break;
         }
-        if td.nodes >= td.time.max_nodes {
+        if !td.helper && td.nodes >= td.time.max_nodes {
             break;
         }
     }
@@ -1051,6 +1063,37 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
         nodes: td.nodes,
         pv: last_pv,
     }
+}
+
+/// Lazy SMP: every thread searches the same root and they cooperate only
+/// through the shared lockless TT. The main thread's result is played. With no
+/// helpers this is exactly `iterative_deepening`.
+pub fn lazy_smp(
+    pos: &Position,
+    main: &mut ThreadData,
+    helpers: &mut [Box<ThreadData>],
+    use_book: bool,
+) -> SearchResult {
+    if helpers.is_empty() {
+        return iterative_deepening(pos, main, use_book);
+    }
+    std::thread::scope(|s| {
+        for h in helpers.iter_mut() {
+            h.prepare(main.tt.clone(), main.time.clone());
+            h.hash_hist = main.hash_hist.clone();
+            h.helper = true;
+            h.silent = true;
+            std::thread::Builder::new()
+                .stack_size(8 << 20)
+                .spawn_scoped(s, move || {
+                    iterative_deepening(pos, h, false);
+                })
+                .expect("spawn search helper");
+        }
+        let result = iterative_deepening(pos, main, use_book);
+        main.time.request_stop();
+        result
+    })
 }
 
 /// OpenBench / Reckless-style bench: search a fixed set of positions to a
