@@ -392,8 +392,10 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     let orig_alpha = alpha;
     let q_pv = beta - alpha > 1;
     let mut q_tt_move = Move::NONE;
+    let mut tt_eval: Option<(i32, u8)> = None;
     if let Some((mv, s, _d, b)) = td.tt.probe(pos.hash) {
         q_tt_move = mv;
+        tt_eval = Some((from_tt(s, ply), b));
         if !q_pv {
             let ts = from_tt(s, ply);
             if b == BOUND_EXACT
@@ -409,9 +411,20 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
     } else {
         corrected_eval(td, pos)
     };
+    // A TT score whose bound points the right way is a better stand-pat than
+    // the raw static eval.
+    let mut stand = stand;
     if !in_check {
+        if let Some((ts, b)) = tt_eval {
+            if !is_mate_score(ts)
+                && (b == BOUND_EXACT || (b == BOUND_LOWER && ts > stand) || (b == BOUND_UPPER && ts < stand))
+            {
+                stand = ts;
+            }
+        }
         if stand >= beta {
-            return stand;
+            // Soften the fail-high: a lone static eval overshoots.
+            return if is_mate_score(stand) || is_mate_score(beta) { stand } else { (stand + beta) / 2 };
         }
         if stand > alpha {
             alpha = stand;
