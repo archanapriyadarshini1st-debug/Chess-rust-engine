@@ -56,3 +56,9 @@ Slot bits 16/17/18 showed no separable difference (5 trials each); 16 was kept.
 ## Limits
 Measured on one virtual machine, one thread, short bench. No playing-strength claim.
 Each thread owns 512 KiB; multi-thread NPS was not measured.
+
+## Also tried: tiled accumulator update (EC2) — REJECTED
+Base `c69d11a`. Apply every add/sub to a 128-element tile before writing it back, replacing the fused pair loop.
+Tree identical (1234161 nodes), but `bench 12` was slower in 7/7 interleaved pinned pairs
+(median 1342939 -> 1286924 nps, -4%). Not committed. Do not retry in this form; the copy in and out of the
+temporary tile probably costs more than it saves when few pieces change (not verified in the assembly).
