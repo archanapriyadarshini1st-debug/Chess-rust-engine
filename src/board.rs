@@ -110,6 +110,52 @@ impl Position {
         piece
     }
 
+    /// Reject positions the search cannot handle and drop castling rights that
+    /// the board contradicts. A missing king or a capturable king indexes past
+    /// the attack tables, and a right without its rook does the same in `make`;
+    /// the release profile aborts on panic, which forfeits the game.
+    /// Ported from EXP-GP2 (PR #66, Agent GP).
+    fn sanitize(&mut self) -> bool {
+        const BACK_RANKS: u64 = 0xFF00_0000_0000_00FF;
+        for c in [Color::White, Color::Black] {
+            if self.bb(c, PieceType::King).count_ones() != 1
+                || self.bb(c, PieceType::Pawn).count_ones() > 8
+                || self.colors[c.index()].count_ones() > 16
+            {
+                return false;
+            }
+        }
+        // The side that just moved can never be left in check.
+        if self.pieces[PieceType::Pawn.index()] & BACK_RANKS != 0
+            || self.in_check_for(self.side.flip())
+        {
+            return false;
+        }
+        for (right, color, king, rook) in [
+            (WK, Color::White, "e1", "h1"),
+            (WQ, Color::White, "e1", "a1"),
+            (BK, Color::Black, "e8", "h8"),
+            (BQ, Color::Black, "e8", "a8"),
+        ] {
+            let at_home = |name: &str, kind: PieceType| {
+                Square::from_uci(name).is_some_and(|sq| self.bb(color, kind) & sq.bb() != 0)
+            };
+            if !(at_home(king, PieceType::King) && at_home(rook, PieceType::Rook)) {
+                self.castling &= !right;
+            }
+        }
+        true
+    }
+
+    /// An en-passant target must be an empty square on the capturer's sixth
+    /// rank with the double-pushed enemy pawn in front of it.
+    fn ep_is_plausible(&self, ep: Square) -> bool {
+        let rank = if self.side == Color::White { 5 } else { 2 };
+        ep.rank() == rank
+            && self.occ() & ep.bb() == 0
+            && self.bb(self.side.flip(), PieceType::Pawn) & Square(ep.0 ^ 8).bb() != 0
+    }
+
     pub fn from_fen(fen: &str) -> Option<Position> {
         let mut pos = Position::empty();
         let mut parts = fen.split_whitespace();
@@ -169,7 +215,12 @@ impl Position {
 
         let ep = parts.next()?;
         if ep.as_bytes() != b"-" {
-            pos.set_ep(Square::from_uci(ep)?, pos.side);
+            let sq = Square::from_uci(ep)?;
+            // A stale or impossible target is dropped, and checked before
+            // `set_ep` so that it can never reach the hash.
+            if pos.ep_is_plausible(sq) {
+                pos.set_ep(sq, pos.side);
+            }
         }
 
         if let Some(hm) = parts.next() {
@@ -177,6 +228,10 @@ impl Position {
         }
         if let Some(fm) = parts.next() {
             pos.fullmove = fm.parse().ok()?;
+        }
+
+        if !pos.sanitize() {
+            return None;
         }
 
         pos.hash ^= ZOBRIST.castle[pos.castling as usize];

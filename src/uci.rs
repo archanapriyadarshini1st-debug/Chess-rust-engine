@@ -179,6 +179,8 @@ pub fn run() {
                     if let Some(mi) = moves_at {
                         engine.apply_uci_moves(&rest[mi + 1..]);
                     }
+                } else {
+                    println!("info string invalid position ignored: {fen}");
                 }
             }
             "go" => {
