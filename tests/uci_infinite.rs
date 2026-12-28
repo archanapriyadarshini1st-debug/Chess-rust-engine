@@ -50,5 +50,15 @@ fn infinite_waits_for_stop() {
     writeln!(input, "go infinite").unwrap();
     drop(input);
     lines_for(1500);
-    assert!(child.try_wait().unwrap().is_some_and(|s| s.success()));
+    // stdout closes a moment before the process can be reaped, so a single `try_wait` races.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let mut status = child.try_wait().unwrap();
+    while status.is_none() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+        status = child.try_wait().unwrap();
+    }
+    if status.is_none() {
+        let _ = child.kill();
+    }
+    assert!(status.is_some_and(|s| s.success()), "engine did not exit cleanly after EOF: {status:?}");
 }
