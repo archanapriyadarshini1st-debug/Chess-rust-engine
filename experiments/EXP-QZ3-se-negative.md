@@ -13,4 +13,10 @@ interval of logistic Elo is entirely above 0. Otherwise the branch is archived a
 Risk: changes the search tree, so bench signatures change.
 
 ## Result
-Pending.
+**FAIL (unproven). Archived; no PR.** Base e975ce4, candidate 3a25e5d, run 52237113378.
+
+* Timed 10+0.1, 10 shards, 1198 games: +7.8 [-1.5, +17.1], pentanomial 10/86/375/123/5, 0 abnormal.
+* Local fixed 20k nodes (seed 4242, exploratory, stopped by hand), 1434 games: -10.9 [-23.1, +1.3].
+* The two disagree in sign and neither excludes zero. Do not retry unchanged.
+* bench 10/12/13 410881 / 1120945 / 1935686; tests pass. Fixed-node binary was built on f6f2e79-era main
+  with #100-#102, the timed gate on e975ce4.
