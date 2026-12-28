@@ -41,6 +41,9 @@ pub struct TimeManager {
     pub max_nodes: u64,
     pub infinite: bool,
     pub stop: AtomicBool,
+    /// Set only by the GUI (`stop`, or a command that ends the search). The
+    /// search raises `stop` itself, so it cannot answer "may we reply yet?".
+    pub released: AtomicBool,
     pub overhead_ms: u64,
     /// Nodes searched by Lazy SMP helper threads (reporting only).
     pub helper_nodes: AtomicU64,
@@ -90,6 +93,7 @@ impl TimeManager {
             max_nodes,
             infinite,
             stop: AtomicBool::new(false),
+            released: AtomicBool::new(false),
             overhead_ms,
             helper_nodes: AtomicU64::new(0),
         }
@@ -103,6 +107,16 @@ impl TimeManager {
     #[inline]
     pub fn stopped(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
+    }
+
+    /// Stop searching and allow an `infinite` search to report `bestmove`.
+    pub fn release(&self) {
+        self.released.store(true, Ordering::Relaxed);
+        self.request_stop();
+    }
+
+    pub fn released(&self) -> bool {
+        self.released.load(Ordering::Relaxed)
     }
 
     pub fn request_stop(&self) {
