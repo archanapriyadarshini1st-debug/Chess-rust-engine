@@ -1,0 +1,54 @@
+# Fixed wall-time match gate for Agent QZ candidates (EXP-QZ3, EXP-QZ4).
+name: QZ gate
+on:
+  push:
+    branches: ["qz/gate-**"]
+    paths: [".github/workflows/qz-gate.yml"]
+permissions:
+  contents: read
+jobs:
+  play:
+    name: qz ${{ matrix.name }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [se-negative, qs-ttstand]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        include:
+          - name: se-negative
+            sha: 3a25e5db2b2842c79e17738f94eab509ef79bd50
+          - name: qs-ttstand
+            sha: f04f7d4281d034e10af66433fd3a990b613b4b09
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: |
+          build() {
+            git worktree add -q "../w_$2" "$1"
+            (cd "../w_$2" && RUSTFLAGS="-C target-cpu=native" cargo build --release -q --bin chess-rust-engine && ./target/release/chess-rust-engine bench 12 | tail -1)
+            cp "../w_$2/target/release/chess-rust-engine" "engine_$2"
+          }
+          build ${{ matrix.sha }} test
+          build e975ce4c042f2bf2da5ecdb98433cd62922e1a62 base
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess
+          sha256sum engine_test engine_base tools/openings_book.epd; lscpu | grep "Model name"; rustc --version; nproc
+      - name: play
+        run: |
+          timeout -s INT 22m ./fastchess -engine cmd=./engine_test name=test -engine cmd=./engine_base name=base \
+            -each tc=10+0.1 option.Hash=16 option.Threads=1 \
+            -openings file=tools/openings_book.epd format=epd order=random -rounds 1000 -games 2 -repeat \
+            -concurrency 3 -srand $((7300+${{ matrix.shard }})) -pgnout file=games.pgn > fastchess.log 2>&1 || true
+          python3 .qz/score.py games.pgn | tee score.txt
+          echo "::notice title=QZ ${{ matrix.name }}::$(grep PAIRS score.txt)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qz-${{ matrix.name }}-${{ matrix.shard }}
+          path: |
+            games.pgn
+            score.txt
