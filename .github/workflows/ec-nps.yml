@@ -1,0 +1,37 @@
+# EXP-EC1: confirm the eval-cache speedup on a second machine. Not for merging.
+name: EC1 NPS check
+on:
+  push:
+    branches: ["ar2/nps-check"]
+permissions:
+  contents: read
+jobs:
+  nps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build base and candidate
+        run: |
+          git worktree add ../base f6f2e7922c832ae2fd98153664b3d6db26819611
+          (cd ../base && cargo build --release) && cp ../base/target/release/chess-rust-engine base.bin
+          cargo build --release && cp target/release/chess-rust-engine cand.bin
+      - name: Interleaved pinned trials
+        run: |
+          {
+            echo '```'; lscpu | grep 'Model name'; rustc --version; sha256sum base.bin cand.bin
+            for i in $(seq 1 10); do
+              echo "$i base $(taskset -c 1 ./base.bin bench 12 | tail -1) | cand $(taskset -c 1 ./cand.bin bench 12 | tail -1)"
+            done | tee trials.txt
+            python3 - <<'PY'
+          import re, statistics as s
+          r = [re.findall(r'(\d+) nodes (\d+) nps', l) for l in open('trials.txt')]
+          assert all(a[0] == b[0] for a, b in r), 'node counts differ'
+          b, c = s.median(int(a[1]) for a, _ in r), s.median(int(x[1]) for _, x in r)
+          print(f"median base {b} cand {c} gain {100*(c/b-1):+.1f}% wins {sum(int(x[1])>int(a[1]) for a,x in r)}/10")
+          PY
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
