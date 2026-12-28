@@ -1,5 +1,5 @@
 //! Attack tables: leapers precomputed, sliders via fancy magic bitboards.
-//! Magics are found once at startup; rays are only used to build the tables.
+//! Magic multipliers are constants; rays are only used to build the tables.
 
 use crate::bitboard::Bitboard;
 use crate::types::{Color, Square};
@@ -296,18 +296,52 @@ fn occupancy_from_index(index: usize, mask: u64) -> u64 {
     occ
 }
 
+// Magic multipliers, previously searched for at every process start with a
+// fixed-seed xorshift. The search always produced these values, so the tables
+// are unchanged; only the ~0.3 s start-up cost is gone.
+/// Bishop magics, a1..h8.
+#[rustfmt::skip]
+const BISHOP_MAGICS: [u64; 64] = [
+    0x0004_0400_A404_0080, 0x0004_0104_2102_0058, 0x0121_0104_0081_0308, 0x0004_0420_8084_A040,
+    0x0061_1040_0149_0010, 0x0400_9004_2000_0400, 0x1204_0208_2524_0400, 0x0001_0041_0420_0290,
+    0x4480_0420_0284_0100, 0x1112_0250_4105_0101, 0x8001_4880_8102_0108, 0x8000_6404_2880_0078,
+    0x9000_5202_1090_4882, 0x1000_0088_0441_0010, 0x0000_1128_0824_4400, 0x5110_0080_80F0_1008,
+    0x0041_5111_1082_0080, 0x0004_0088_0144_4400, 0x0018_0051_0A02_2202, 0x0024_014A_4010_8008,
+    0x0044_8004_00A0_1002, 0x4081_0002_1012_0100, 0x0504_0401_0148_0280, 0x1802_0002_5044_0430,
+    0x2408_8404_20A0_0201, 0x2010_0209_0508_2A08, 0x0824_1001_0101_0021, 0x0112_0800_0400_4048,
+    0x0000_9400_0580_6000, 0x0210_1300_0022_8808, 0x0061_0200_0048_0400, 0x0001_0030_3244_0402,
+    0x0121_1009_2040_0908, 0x1488_0104_0089_4800, 0x2002_0801_000A_0A00, 0x4080_4048_0084_8200,
+    0x87C0_0100_1001_0040, 0x0042_4803_0802_0080, 0x0091_0841_1402_0101, 0x4004_0100_400A_0060,
+    0x0438_0170_4943_1003, 0x0400_8218_2030_1202, 0x4006_0108_4100_0809, 0x0820_0220_1801_0308,
+    0x6410_1020_1040_6200, 0x1040_0528_4104_0880, 0x0004_1004_0050_0100, 0x4808_8881_0200_0445,
+    0x3004_1908_8210_0020, 0x0015_0080_B008_8402, 0x0040_1586_1809_00C6, 0x8000_0206_4202_1801,
+    0x4048_0010_0202_0800, 0x0821_70A0_0929_0208, 0x0020_0410_0220_4000, 0x0238_0810_A886_0000,
+    0x0880_4400_8401_6000, 0x004A_0080_8801_10C2, 0x0400_2809_0098_0400, 0x0000_0400_2442_0200,
+    0x0000_0840_2042_0480, 0x0000_0020_0404_0829, 0x2010_1005_100C_0048, 0x1520_0810_4040_4040,
+];
+/// Rook magics, a1..h8.
+#[rustfmt::skip]
+const ROOK_MAGICS: [u64; 64] = [
+    0x1080_0040_0020_8010, 0x4040_1000_4000_2000, 0xC200_0810_8042_0320, 0x0100_0410_0100_0820,
+    0x0100_0801_0010_0402, 0x0500_060C_0018_0700, 0x4100_0400_8100_0200, 0x4200_0200_2840_8407,
+    0x0043_0022_4300_8000, 0x2002_8040_0020_0080, 0x6004_8020_0010_0086, 0x4005_0010_0009_0520,
+    0x2005_0008_0051_0004, 0x408A_0002_0004_1008, 0x0001_0002_0001_0004, 0x1841_0008_8052_0900,
+    0x0080_0040_0020_0040, 0x2101_0200_4082_0020, 0x0320_0080_1000_8028, 0x0010_0100_0C10_2101,
+    0x0089_5100_2801_0004, 0x0000_0801_0440_2010, 0x0014_8080_0100_0200, 0x0005_0200_1050_8104,
+    0x0002_4004_8000_8420, 0x0280_2000_8080_4000, 0x0100_4107_0020_0010, 0x0105_0009_0020_1000,
+    0x6000_0800_8080_0400, 0x3004_0400_8080_0200, 0x4800_0204_0018_3051, 0x0080_0042_0000_8411,
+    0x0480_0020_1040_0044, 0x2000_4010_0040_2004, 0x0040_1000_8080_2000, 0x1800_8010_0080_0802,
+    0x0008_0200_4040_0400, 0x09C2_0080_0280_2400, 0x2010_0618_5400_1005, 0x0000_0889_1200_0044,
+    0x5001_8062_4002_8000, 0x0010_0020_0040_4009, 0x0029_4304_2001_0010, 0x0008_0A00_2012_0040,
+    0x0004_0080_4008_0800, 0x3008_0200_0400_8080, 0x0400_0610_280C_0005, 0x0442_8080_CC0A_0007,
+    0x1100_4000_8000_2280, 0x0000_4000_8020_0080, 0x0180_3000_8020_0180, 0x0104_4010_200A_0200,
+    0x0208_0011_0004_0900, 0x0402_0080_0400_0280, 0x0401_0022_0004_1100, 0x0002_8094_4304_2200,
+    0x0002_A900_4210_8001, 0x4040_8040_0210_2701, 0x0200_C100_1020_000D, 0x004B_0010_0220_0805,
+    0x0101_0004_0800_1013, 0x0001_0008_0214_0031, 0x0270_0208_0491_300C, 0x0610_0504_0020_508A,
+];
+
 fn fill_magics(rays: &[[u64; 64]; 8], rook: bool, out: &mut [Magic; 64], table: &mut Vec<u64>) {
-    let mut rng: u64 = if rook {
-        0xC0FF_EE12_3456_789A
-    } else {
-        0xDEAD_BEEF_CAFE_BABE
-    };
-    let next = |rng: &mut u64| -> u64 {
-        *rng ^= *rng << 13;
-        *rng ^= *rng >> 7;
-        *rng ^= *rng << 17;
-        *rng
-    };
+    let magics = if rook { &ROOK_MAGICS } else { &BISHOP_MAGICS };
     for sq in 0..64 {
         let mask = if rook {
             rook_relevant(sq)
@@ -328,32 +362,7 @@ fn fill_magics(rays: &[[u64; 64]; 8], rook: bool, out: &mut [Magic; 64], table: 
         }
         let shift = 64 - bits;
         let offset = table.len() as u32;
-        let mut used = vec![0u64; size];
-        let mut magic = 0u64;
-        'find: for _ in 0..100_000_000u32 {
-            let a = next(&mut rng) & next(&mut rng) & next(&mut rng);
-            if ((a.wrapping_mul(mask)) >> 56).count_ones() < 6 {
-                continue;
-            }
-            used.fill(0);
-            let mut ok = true;
-            for i in 0..size {
-                let idx = ((occupancies[i].wrapping_mul(a)) >> shift) as usize;
-                if used[idx] == 0 {
-                    used[idx] = attacks[i];
-                } else if used[idx] != attacks[i] {
-                    ok = false;
-                    break;
-                }
-            }
-            if ok {
-                magic = a;
-                break 'find;
-            }
-        }
-        if magic == 0 {
-            panic!("magic not found sq={} rook={}", sq, rook);
-        }
+        let magic = magics[sq];
         table.resize(table.len() + size, 0);
         for i in 0..size {
             let idx = ((occupancies[i].wrapping_mul(magic)) >> shift) as usize;
@@ -414,5 +423,37 @@ pub fn pawn_attacks_bb(color: Color, pawns: u64) -> u64 {
         (bb.nw() | bb.ne()).0
     } else {
         (bb.sw() | bb.se()).0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every relevant occupancy of every square must index to the ray-walked
+    /// attack set. This is exhaustive: a wrong or colliding magic fails here.
+    #[test]
+    fn constant_magics_are_exhaustively_correct() {
+        let t = tables();
+        for rook in [false, true] {
+            for sq in 0..64usize {
+                let (m, mask) = if rook {
+                    (&t.rook_magic[sq], rook_relevant(sq))
+                } else {
+                    (&t.bishop_magic[sq], bishop_relevant(sq))
+                };
+                assert_eq!(m.mask, mask);
+                for index in 0..1usize << mask.count_ones() {
+                    let occ = occupancy_from_index(index, mask);
+                    let want = if rook {
+                        slow_rook(&t.rays, sq, occ)
+                    } else {
+                        slow_bishop(&t.rays, sq, occ)
+                    };
+                    let idx = (occ.wrapping_mul(m.magic) >> m.shift) as usize;
+                    assert_eq!(t.slider[m.offset as usize + idx], want, "rook={rook} sq={sq}");
+                }
+            }
+        }
     }
 }
