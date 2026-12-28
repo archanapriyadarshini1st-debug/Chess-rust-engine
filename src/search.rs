@@ -177,8 +177,18 @@ impl ThreadData {
         self.nodes + self.time.helper_nodes.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    /// Whether the results of the current iteration must be thrown away.
+    #[inline]
+    fn aborted(&self) -> bool {
+        self.time.stopped() && (self.helper || self.root_depth > 1)
+    }
+
     #[inline]
     fn should_stop(&self) -> bool {
+        // The main thread always finishes depth 1, so there is a searched move to play.
+        if !self.helper && self.root_depth <= 1 {
+            return false;
+        }
         if self.time.stopped() {
             return true;
         }
@@ -483,7 +493,7 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
         td.hash_hist.push(pos.hash);
         let score = -qsearch(&np, td, -beta, -alpha, ply + 1);
         td.hash_hist.pop();
-        if td.time.stopped() {
+        if td.aborted() {
             return 0;
         }
         if score > best {
@@ -639,7 +649,7 @@ fn search(
         let score = -search(&np, td, -beta, -beta + 1, depth - 1 - r, ply + 1, false, !cut_node, Move::NONE);
         td.repetition_floor = old_floor;
         td.hash_hist.pop();
-        if td.time.stopped() {
+        if td.aborted() {
             return 0;
         }
         if score >= beta {
@@ -668,7 +678,7 @@ fn search(
         let rbeta = (tt_score - (params::se_margin() + depth)).max(-MATE_IN_MAX_LOCAL);
         let sdepth = ((depth - 1) / 2).max(1);
         let s = search(pos, td, rbeta - 1, rbeta, sdepth, ply, false, cut_node, tt_move);
-        if td.time.stopped() {
+        if td.aborted() {
             return 0;
         }
         if s < rbeta {
@@ -805,7 +815,7 @@ fn search(
         if ply == 0 {
             td.root_nodes[mv.from().index() * 64 + mv.to().index()] += td.nodes - nodes_before;
         }
-        if td.time.stopped() {
+        if td.aborted() {
             return 0;
         }
 
@@ -966,7 +976,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
         let mut score;
         loop {
             score = search(pos, td, alpha, beta, depth, 0, true, false, Move::NONE);
-            if td.time.stopped() || (!td.helper && td.time.hard_expired()) {
+            if td.aborted() || (!td.helper && depth > 1 && td.time.hard_expired()) {
                 break;
             }
             if score <= alpha {
@@ -984,7 +994,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
                 beta = INF;
             }
         }
-        if td.time.stopped() || (!td.helper && td.time.hard_expired()) {
+        if td.aborted() || (!td.helper && depth > 1 && td.time.hard_expired()) {
             break;
         }
 
