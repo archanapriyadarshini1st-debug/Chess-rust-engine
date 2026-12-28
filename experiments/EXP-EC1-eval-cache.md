@@ -28,3 +28,31 @@ No Elo claim is made from this record.
 ## Invalidation
 The cache is cleared at the start of every `go`, so changing `Use NNUE` between searches cannot return
 an eval from the other evaluator.
+
+## Result: PASS
+Machine: 4 vCPU Intel Xeon @ 2.60 GHz (cloud VM), rustc 1.101.0, default `cargo build --release` (x86-64-v2, LTO).
+Net: embedded `nets/default.nnue`.
+
+1. `bench 10/12/13` = 414082 / 1234161 / 2003125, equal to base. PASS
+2. 200 positions from `tools/openings_book.epd`, `go depth 10`: 0 differences in best move, score or nodes
+   (6,682,577 nodes on base). A `Use NNUE` true/false/true session also matched base line for line. PASS
+3. `taskset -c 2 bench 12`, interleaved (nodes/s):
+
+| trial | base | candidate |
+|---|---|---|
+| 1 | 1348809 | 1425128 |
+| 2 | 1340022 | 1448545 |
+| 3 | 1369768 | 1490532 |
+| 4 | 1365222 | 1495952 |
+| 5 | 1360706 | 1435070 |
+| 6 | 1295027 | 1455378 |
+| 7 | 1360706 | 1382039 |
+
+Median 1360706 -> 1448545 (+6.5%), candidate faster in 7/7 pairs. PASS
+
+Commands: `cargo build --release`, `<bin> bench 10|12|13`, `taskset -c 2 <bin> bench 12`.
+Slot bits 16/17/18 showed no separable difference (5 trials each); 16 was kept.
+
+## Limits
+Measured on one virtual machine, one thread, short bench. No playing-strength claim.
+Each thread owns 512 KiB; multi-thread NPS was not measured.

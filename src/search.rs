@@ -4,6 +4,7 @@
 use crate::params;
 use crate::board::Position;
 use crate::eval::evaluate;
+use crate::evalcache::EvalCache;
 use crate::movegen::{legal_moves, noisy_moves, pseudo_legal};
 use crate::see::see_ge;
 use crate::time::TimeManager;
@@ -54,6 +55,7 @@ pub struct ThreadData {
     pub root_nodes: Vec<u64>,
     /// static-eval correction history [side to move][table: pawns, white pieces, black pieces][key]
     pub corr: Vec<i32>,
+    eval_cache: EvalCache,
 }
 
 const CORR_SIZE: usize = 1 << 14;
@@ -82,8 +84,8 @@ fn corr_slots(pos: &Position) -> [usize; 3] {
 
 /// Static eval nudged toward what search found in positions with the same structure.
 #[inline]
-fn corrected_eval(td: &ThreadData, pos: &Position) -> i32 {
-    let raw = evaluate(pos);
+fn corrected_eval(td: &mut ThreadData, pos: &Position) -> i32 {
+    let raw = td.eval_cache.get_or_insert_with(pos.hash, || evaluate(pos));
     let s = corr_slots(pos);
     let c = 2 * td.corr[s[0]] + td.corr[s[1]] + td.corr[s[2]];
     (raw + c / 64).clamp(-MATE_IN_MAX_LOCAL + 1, MATE_IN_MAX_LOCAL - 1)
@@ -143,6 +145,7 @@ impl ThreadData {
             ply_move: [Move::NONE; MAX_PLY],
             root_nodes: vec![0; 64 * 64],
             corr: vec![0; 2 * 3 * CORR_SIZE],
+            eval_cache: EvalCache::default(),
         }
     }
 
@@ -153,6 +156,7 @@ impl ThreadData {
     pub fn prepare(&mut self, tt: Arc<TranspositionTable>, time: Arc<TimeManager>) {
         self.tt = tt;
         self.time = time;
+        self.eval_cache.clear();
         self.nodes = 0;
         self.seldepth = 0;
         self.killers = [[Move::NONE; 2]; MAX_PLY];
