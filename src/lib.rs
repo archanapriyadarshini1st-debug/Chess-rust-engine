@@ -4,6 +4,7 @@ pub mod board;
 pub mod book;
 pub mod datagen;
 pub mod eval;
+pub mod evalcache;
 pub mod nnue;
 pub mod params;
 pub mod movegen;
