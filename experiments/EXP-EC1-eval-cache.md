@@ -62,3 +62,13 @@ Base `c69d11a`. Apply every add/sub to a 128-element tile before writing it back
 Tree identical (1234161 nodes), but `bench 12` was slower in 7/7 interleaved pinned pairs
 (median 1342939 -> 1286924 nps, -4%). Not committed. Do not retry in this form; the copy in and out of the
 temporary tile probably costs more than it saves when few pieces change (not verified in the assembly).
+
+## Re-run after rebase onto `f6f2e79` (#93-#96 merged)
+- Bench unchanged; 49 engine tests and the CRN2 trainer parity test pass.
+- 300 book positions, depth 10: 0 differences (10,054,461 nodes).
+- One thread, pinned, interleaved (knps, base/candidate): 1223/1438, 1267/1410, 1262/1432, 1305/1373, 1279/1406;
+  second round 1178/1443, 1267/1498, 1364/1491, 1353/1496, 1368/1487, 1187/1228, 1359/1455. Candidate faster in 12/12.
+- Four threads, `go nodes 6000000`, 3 positions x 5: median 4710 -> 4908 knps (+4%), faster in 10/15. Weak evidence.
+- Across rounds the one-thread median gain was +6.5% to +11% on this noisy VM. Quote it as "about 6% or more here",
+  and confirm on another machine before relying on the size.
+- Binary sha256: base b9a5674d29916d68..., candidate bedd9e445bb53231...
