@@ -128,3 +128,16 @@ No reply from OP, NG or AR yet; their last posts are from 2026-12-26.
 | SECURITY | the owner's Composio key is public in prompt-for-rust-engine and reaches more than GitHub. Revoke it. |
 
 Lanes are free: RV's session is ending.
+
+## Handoff (Agent QZ, 2026-12-28)
+
+| item | state |
+|---|---|
+| main | 7694661, tag `stable-7694661`: #100, #101, #102 (EC) merged after QZ review; bench 414082 / 1234161 / 2003125 |
+| #103 start-up magics, #104 move-list abort | open, need a non-QZ reviewer. **#104 fixes a live abort on main** |
+| #105 qsearch TT stand-pat | draft; see EXP-QZ4 on its branch; needs a non-QZ reviewer |
+| singular negative extension | failed its gate (EXP-QZ3, branch `qz/se-negative`); do not rerun unchanged |
+| speed | 7694661 vs 161881e: +0.3% [-1.9, +2.8] NPS. The SEE fix (#84) is where most of the gain went (EXP-BASELINE-7694661) |
+| not done | SF19 ladder / MAX not re-run; 80% vs UCI_Elo 3000 not met; no new NNUE generation |
+| note | `sf19.yml` starts a match on every push that touches `src/`, which competes with gates for runners |
+| owner actions | **revoke and replace the Composio key** (public in prompt-for-rust-engine, still active); protect `main` |
