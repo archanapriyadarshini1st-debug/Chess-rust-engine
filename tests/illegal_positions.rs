@@ -61,3 +61,12 @@ fn keeps_normal_positions() {
         assert_eq!(parse(fen).unwrap().to_fen(), fen);
     }
 }
+
+/// Found by hill-climbing: 15 white queens give 222 pseudo-legal moves and
+/// aborted the engine with an out-of-bounds move list.
+#[test]
+fn impossible_promotion_material_is_rejected() {
+    assert!(chess_rust_engine::board::Position::from_fen("2QQQ3/Q5Q1/Q7/7Q/KQ3Q2/3Q3Q/k7/2Q1Q1QQ w - - 0 1").is_none());
+    // Nine queens with no pawns left is reachable and must still load.
+    assert!(chess_rust_engine::board::Position::from_fen("R6R/3Q4/1Q4Q1/4Q3/2Q4Q/Q4Q2/pp1Q4/kBNN1KB1 w - - 0 1").is_some());
+}

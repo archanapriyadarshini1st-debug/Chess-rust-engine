@@ -5,7 +5,9 @@
 
 use std::fmt;
 
-pub const MAX_MOVES: usize = 218;
+/// Move buffer size. 218 is the maximum number of *legal* moves in a reachable
+/// position; the generator fills this with *pseudo-legal* moves, so leave room.
+pub const MAX_MOVES: usize = 256;
 pub const MAX_PLY: usize = 128;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
