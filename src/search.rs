@@ -685,6 +685,9 @@ fn search(
             se_ext = 1;
         } else if !is_pv && s >= beta {
             return s;
+        } else if tt_score >= beta {
+            // Negative extension: not singular, yet expected to fail high.
+            se_ext = -1;
         }
     }
 
