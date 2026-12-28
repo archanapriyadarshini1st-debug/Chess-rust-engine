@@ -26,7 +26,7 @@ the lookup, so it is never cached.
 No Elo claim is made from this record.
 
 ## Invalidation
-The cache is cleared at the start of every `go`, so changing `Use NNUE` between searches cannot return
+The cache is cleared at the start of every `go`, so changing `UseNNUE` between searches cannot return
 an eval from the other evaluator.
 
 ## Result: PASS
@@ -35,7 +35,7 @@ Net: embedded `nets/default.nnue`.
 
 1. `bench 10/12/13` = 414082 / 1234161 / 2003125, equal to base. PASS
 2. 200 positions from `tools/openings_book.epd`, `go depth 10`: 0 differences in best move, score or nodes
-   (6,682,577 nodes on base). A `Use NNUE` true/false/true session also matched base line for line. PASS
+   (6,682,577 nodes on base). A `UseNNUE` true/false/true session also matched base line for line. PASS
 3. `taskset -c 2 bench 12`, interleaved (nodes/s):
 
 | trial | base | candidate |
