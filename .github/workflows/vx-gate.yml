@@ -1,0 +1,85 @@
+# Fixed wall-time match gate for EXP-VX2.
+name: VX gate
+on:
+  push:
+    branches: ["vx/gate-**"]
+    paths: [".github/workflows/vx-gate.yml"]
+permissions:
+  contents: read
+jobs:
+  play:
+    name: vx ${{ matrix.arm }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [rep105, stack-base, stack-sf3000]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+        exclude:
+          - {arm: stack-base, shard: 3}
+          - {arm: stack-base, shard: 4}
+          - {arm: stack-base, shard: 5}
+          - {arm: stack-base, shard: 6}
+          - {arm: stack-base, shard: 7}
+          - {arm: stack-base, shard: 8}
+          - {arm: stack-base, shard: 9}
+          - {arm: stack-base, shard: 10}
+          - {arm: stack-base, shard: 11}
+          - {arm: stack-base, shard: 12}
+          - {arm: stack-base, shard: 13}
+          - {arm: stack-sf3000, shard: 3}
+          - {arm: stack-sf3000, shard: 4}
+          - {arm: stack-sf3000, shard: 5}
+          - {arm: stack-sf3000, shard: 6}
+          - {arm: stack-sf3000, shard: 7}
+          - {arm: stack-sf3000, shard: 8}
+          - {arm: stack-sf3000, shard: 9}
+          - {arm: stack-sf3000, shard: 10}
+          - {arm: stack-sf3000, shard: 11}
+          - {arm: stack-sf3000, shard: 12}
+          - {arm: stack-sf3000, shard: 13}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: |
+          MAIN=769466188bd20db43d570ff5fa47c1f9b405a4a3
+          git config user.name vx && git config user.email vx@users.noreply.github.com
+          build() { # ref name [merge...]
+            git worktree add -q --detach "../w_$2" "$1"
+            local n=$2; shift 2
+            for m in "$@"; do git -C "../w_$n" merge -q --no-ff "$m" -m "gate $m"; done
+            (cd "../w_$n" && RUSTFLAGS="-C target-cpu=native" cargo build --release -q --bin chess-rust-engine && ./target/release/chess-rust-engine bench 12 | tail -1)
+            cp "../w_$n/target/release/chess-rust-engine" "engine_$n"
+          }
+          case "${{ matrix.arm }}" in
+            rep105) build $MAIN test 7c835fa087; build $MAIN base ;;
+            stack-base) build $MAIN test 192bc221f0 1065cd712f 7c835fa087; build 161881ecf942241d54ef4674d3f0bde8b32b2ebc base ;;
+            stack-sf3000) build $MAIN test 192bc221f0 1065cd712f 7c835fa087
+              curl -fsSL --retry 3 https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz -o sf.tgz
+              mkdir sf && tar xzf sf.tgz -C sf && cp "$(find sf -type f -name 'stockfish*' -perm -u+x | head -1)" engine_base; chmod +x engine_base ;;
+          esac
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess
+          sha256sum engine_test engine_base tools/openings_book.epd nets/default.nnue; lscpu | grep "Model name"; rustc --version; nproc
+      - name: play
+        run: |
+          BOPT="option.Hash=16 option.Threads=1"
+          [ "${{ matrix.arm }}" = stack-sf3000 ] && BOPT="$BOPT option.UCI_LimitStrength=true option.UCI_Elo=3000"
+          timeout -s INT 22m ./fastchess -engine cmd=./engine_test name=test option.Hash=16 option.Threads=1 \
+            -engine cmd=./engine_base name=base $BOPT -each tc=10+0.1 \
+            -openings file=tools/openings_book.epd format=epd order=random -rounds 1000 -games 2 -repeat \
+            -concurrency 3 -srand $((8800+${{ matrix.shard }})) -pgnout file=games.pgn > fastchess.log 2>&1 || true
+          python3 .qz/score.py games.pgn | tee score.txt
+          echo "::notice title=VX ${{ matrix.arm }}::$(grep PAIRS score.txt)"
+          grep -ciE "illegal|disconnect|stall" fastchess.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vx-${{ matrix.arm }}-${{ matrix.shard }}
+          path: |
+            games.pgn
+            score.txt
+            fastchess.log
