@@ -4,7 +4,7 @@
 //! (often better) speed. A Position is ~200 bytes and Copy.
 
 use crate::attacks::{
-    bishop_attacks, king_attacks, knight_attacks, pawn_attacks, rook_attacks,
+    bishop_attacks, king_attacks, knight_attacks, pawn_attacks, rook_attacks, tables,
 };
 use crate::bitboard::Bitboard;
 use crate::types::{
@@ -351,7 +351,24 @@ impl Position {
 
     #[inline]
     pub fn attacked_by(&self, sq: Square, by: Color) -> bool {
-        self.attackers_to(sq, self.occ(), by) != 0
+        // Same answer as `attackers_to(..) != 0`, but stops at the first attacker and
+        // only does a slider lookup when a slider of that kind is on the square's lines.
+        let t = tables();
+        let i = sq.index();
+        let them = self.colors[by.index()];
+        let leapers = (t.pawn[by.flip().index()][i] & self.pieces[PieceType::Pawn.index()])
+            | (t.knight[i] & self.pieces[PieceType::Knight.index()])
+            | (t.king[i] & self.pieces[PieceType::King.index()]);
+        if leapers & them != 0 {
+            return true;
+        }
+        let queens = self.pieces[PieceType::Queen.index()];
+        let diagonal = (self.pieces[PieceType::Bishop.index()] | queens) & them;
+        if t.bishop_rays[i] & diagonal != 0 && bishop_attacks(sq, self.occ()) & diagonal != 0 {
+            return true;
+        }
+        let straight = (self.pieces[PieceType::Rook.index()] | queens) & them;
+        t.rook_rays[i] & straight != 0 && rook_attacks(sq, self.occ()) & straight != 0
     }
 
     #[inline]
