@@ -1,5 +1,9 @@
 //! Lockless transposition table (XOR-key verification, Stockfish-style).
 //! Shared by Lazy SMP threads without a mutex.
+//!
+//! Entries are grouped in cache-line clusters. A new position takes an empty slot, or
+//! else evicts the entry with the lowest `depth - 8 * searches_since_written`, so one
+//! qsearch store no longer throws away a deep result that happens to share its index.
 
 use crate::types::{Move, INF};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -49,8 +53,14 @@ impl Entry {
     }
 }
 
+const CLUSTER: usize = 4;
+
+/// One cache line.
+#[repr(align(64))]
+struct Cluster([Entry; CLUSTER]);
+
 pub struct TranspositionTable {
-    table: Vec<Entry>,
+    table: Vec<Cluster>,
     mask: u64,
     age: std::sync::atomic::AtomicU8,
 }
@@ -65,14 +75,14 @@ impl TranspositionTable {
     pub fn try_new(mb: usize) -> Option<TranspositionTable> {
         let bytes = mb.max(1) * 1024 * 1024;
         let mut n = 1usize;
-        while n <= bytes / (std::mem::size_of::<Entry>() * 2) {
+        while n <= bytes / (std::mem::size_of::<Cluster>() * 2) {
             n *= 2;
         }
-        n = n.max(1024);
+        n = n.max(256);
         let mut table = Vec::new();
         table.try_reserve_exact(n).ok()?;
         for _ in 0..n {
-            table.push(Entry::empty());
+            table.push(Cluster(std::array::from_fn(|_| Entry::empty())));
         }
         Some(TranspositionTable {
             table,
@@ -86,7 +96,7 @@ impl TranspositionTable {
     }
 
     pub fn clear(&self) {
-        for e in &self.table {
+        for e in self.table.iter().flat_map(|c| &c.0) {
             e.key.store(0, Ordering::Relaxed);
             e.data.store(0, Ordering::Relaxed);
         }
@@ -117,42 +127,55 @@ impl TranspositionTable {
     }
 
     pub fn probe(&self, hash: u64) -> Option<(Move, i32, i32, u8)> {
-        let e = &self.table[self.idx(hash)];
-        let key = e.key.load(Ordering::Relaxed);
-        let data = e.data.load(Ordering::Relaxed);
-        if key ^ data == hash {
-            let (mv, score, depth, bound, _) = unpack(data);
-            Some((mv, score, depth, bound))
-        } else {
-            None
+        for e in &self.table[self.idx(hash)].0 {
+            let key = e.key.load(Ordering::Relaxed);
+            let data = e.data.load(Ordering::Relaxed);
+            if key ^ data == hash {
+                let (mv, score, depth, bound, _) = unpack(data);
+                return Some((mv, score, depth, bound));
+            }
         }
+        None
     }
 
     pub fn store(&self, hash: u64, mv: Move, mut score: i32, depth: i32, bound: u8) {
         score = score.clamp(-INF + 1, INF - 1);
-        let idx = self.idx(hash);
-        let e = &self.table[idx];
-        let old_data = e.data.load(Ordering::Relaxed);
-        let old_key = e.key.load(Ordering::Relaxed);
         // only 6 bits are stored, so compare in the same width or every entry
         // looks stale once the counter passes 63
         let age = self.age.load(Ordering::Relaxed) & PACK_AGE as u8;
         let mut mv = mv;
-        let replace = if old_key ^ old_data == hash {
-            let (old_mv, _, old_depth, _, old_age) = unpack(old_data);
-            // a fail-low / qsearch store has no move: keep the one we know
-            if mv.is_none() {
-                mv = old_mv;
+        let cluster = &self.table[self.idx(hash)].0;
+        let mut victim = &cluster[0];
+        let mut victim_worth = i32::MAX;
+        for e in cluster {
+            let data = e.data.load(Ordering::Relaxed);
+            let key = e.key.load(Ordering::Relaxed);
+            if key ^ data == hash {
+                let (old_mv, _, old_depth, _, old_age) = unpack(data);
+                // a fail-low / qsearch store has no move: keep the one we know
+                if mv.is_none() {
+                    mv = old_mv;
+                }
+                if depth + 2 < old_depth && old_age == age {
+                    return;
+                }
+                victim = e;
+                break;
             }
-            depth + 2 >= old_depth || old_age != age
-        } else {
-            true
-        };
-        if replace {
-            let data = pack(mv, score, depth, bound, age);
-            e.data.store(data, Ordering::Relaxed);
-            e.key.store(hash ^ data, Ordering::Relaxed);
+            let (_, _, old_depth, old_bound, old_age) = unpack(data);
+            let worth = if old_bound == BOUND_NONE {
+                i32::MIN
+            } else {
+                old_depth - 8 * (age.wrapping_sub(old_age) & PACK_AGE as u8) as i32
+            };
+            if worth < victim_worth {
+                victim = e;
+                victim_worth = worth;
+            }
         }
+        let data = pack(mv, score, depth, bound, age);
+        victim.data.store(data, Ordering::Relaxed);
+        victim.key.store(hash ^ data, Ordering::Relaxed);
     }
 }
 
@@ -185,8 +208,39 @@ mod tests {
     fn uses_the_requested_size() {
         for mb in [1usize, 16, 64] {
             let tt = TranspositionTable::new(mb);
-            assert_eq!(tt.table.len() * std::mem::size_of::<Entry>(), mb << 20);
+            assert_eq!(tt.table.len() * std::mem::size_of::<Cluster>(), mb << 20);
         }
+    }
+
+    /// Keys that share one cluster of a 1 MB table.
+    fn colliding(i: u64) -> u64 {
+        (i << 32) | 7
+    }
+
+    #[test]
+    fn a_shallow_store_does_not_evict_a_deep_neighbour() {
+        let tt = TranspositionTable::new(1);
+        tt.store(colliding(1), Move::NONE, 1, 20, BOUND_EXACT);
+        for i in 2..20 {
+            tt.store(colliding(i), Move::NONE, 2, 0, BOUND_LOWER);
+        }
+        assert_eq!(tt.probe(colliding(1)).unwrap().2, 20);
+        assert_eq!(tt.probe(colliding(19)).unwrap().2, 0, "a new position must always be stored");
+    }
+
+    #[test]
+    fn stale_entries_are_evicted_before_fresh_shallow_ones() {
+        let tt = TranspositionTable::new(1);
+        tt.store(colliding(1), Move::NONE, 1, 20, BOUND_EXACT);
+        for _ in 0..3 {
+            tt.new_search();
+        }
+        for i in 2..=4 {
+            tt.store(colliding(i), Move::NONE, 2, 1, BOUND_LOWER);
+        }
+        tt.store(colliding(5), Move::NONE, 3, 1, BOUND_LOWER);
+        assert!(tt.probe(colliding(1)).is_none(), "depth 20 - 8*3 is below a fresh depth 1");
+        assert!((2..=5).all(|i| tt.probe(colliding(i)).is_some()));
     }
 
     #[test]
