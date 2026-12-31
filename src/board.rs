@@ -124,6 +124,16 @@ impl Position {
             {
                 return false;
             }
+            // Every piece beyond the initial set must come from a promoted
+            // pawn. Without this, e.g. 15 queens parse and overflow the move list.
+            let excess = |kind, initial: u32| self.bb(c, kind).count_ones().saturating_sub(initial);
+            let promoted = excess(PieceType::Queen, 1)
+                + excess(PieceType::Rook, 2)
+                + excess(PieceType::Bishop, 2)
+                + excess(PieceType::Knight, 2);
+            if promoted + self.bb(c, PieceType::Pawn).count_ones() > 8 {
+                return false;
+            }
         }
         // The side that just moved can never be left in check.
         if self.pieces[PieceType::Pawn.index()] & BACK_RANKS != 0
