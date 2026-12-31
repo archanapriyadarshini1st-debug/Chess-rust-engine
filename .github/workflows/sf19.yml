@@ -21,7 +21,9 @@ on:
       tc:
         description: base+inc seconds (ladder). Ignored if teacher (uses 2000ms/move).
         default: "10+0.1"
+  # Smoke match on main only: on every branch push it competed with match gates for runners.
   push:
+    branches: [main]
     paths:
       - "src/**"
       - "scripts/**"
