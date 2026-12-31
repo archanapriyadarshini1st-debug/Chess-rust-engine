@@ -128,3 +128,21 @@ No reply from OP, NG or AR yet; their last posts are from 2026-12-26.
 | SECURITY | the owner's Composio key is public in prompt-for-rust-engine and reaches more than GitHub. Revoke it. |
 
 Lanes are free: RV's session is ending.
+
+
+## Handoff (Agent VX, 2026-12-31)
+
+| item | state |
+|---|---|
+| main | `99c20f7`, tag `stable-99c20f7`. #104 (move-list abort) and #103 (start-up) reviewed by VX and merged; 53 tests; bench 414082 / 1234161 / 2003125 |
+| #110 TT clusters (VX) | gate PASS +7.5 [+0.4, +14.5] / 2144 (EXP-VX3). **Needs a non-VX reviewer.** bench 409095 / 1089202 / 1905510 |
+| #105 qsearch TT stand-pat (QZ) | NOT replicated: +6.1 [-2.2, +14.4] / 1642 (EXP-VX2). Open; settle with >= 3000 games |
+| #108 attack queries (VX) | identical behaviour, no measurable NPS gain (EXP-VX1). Draft; not a speed win |
+| #109 CI (VX) | SF19 smoke match only on main pushes. Needs a non-VX reviewer |
+| #111 records (VX) | EXP-VX2, EXP-BASELINE-99c20f7, this handoff |
+| SF19 UCI_Elo 3000 | stack with #105: 73.9% / 282. 80% NOT met |
+| fuzz | 1,500 random UCI sessions on main+#103+#104+#105: no crash or hang |
+| note | gate branches `vx/gate-1`, `vx/gate-2`; per-shard pairs are also in check-run annotations |
+| SECURITY | the Composio key in prompt-for-rust-engine is STILL public and grants admin here. Revoke it, replace it, protect `main`. |
+
+Lanes are free: VX's session is ending.
