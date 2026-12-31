@@ -1,7 +1,7 @@
 //! Static Exchange Evaluation (SEE). Reckless, Stockfish and Viridithas all
 //! use SEE to prune losing captures in both search and quiescence (~60–80 Elo).
 
-use crate::attacks::{bishop_attacks, king_attacks, knight_attacks, rook_attacks};
+use crate::attacks::{bishop_attacks, king_attacks, knight_attacks, pawn_attacks, rook_attacks};
 use crate::board::Position;
 use crate::eval::SEE_VALUE;
 use crate::types::{Color, Move, PieceType, Square};
@@ -18,16 +18,6 @@ fn lva(pos: &Position, attackers: u64, color: Color) -> Option<(PieceType, Squar
         }
     }
     None
-}
-
-fn xray_update(pos: &Position, occ: u64, from: Square, to: Square) -> u64 {
-    let bishops = pos.pieces[PieceType::Bishop.index()] | pos.pieces[PieceType::Queen.index()];
-    let rooks = pos.pieces[PieceType::Rook.index()] | pos.pieces[PieceType::Queen.index()];
-    let mut extra = 0u64;
-    extra |= bishop_attacks(to, occ) & bishops;
-    extra |= rook_attacks(to, occ) & rooks;
-    let _ = from;
-    extra & occ
 }
 
 /// Returns true if the capture/promo is not a clear material loss (SEE >= threshold).
@@ -75,11 +65,18 @@ pub fn see_ge(pos: &Position, mv: Move, threshold: i32) -> bool {
     }
     occ |= to.bb();
 
-    let mut attackers = pos.attackers_to(to, occ, Color::White)
-        | pos.attackers_to(to, occ, Color::Black);
-    attackers &= occ;
-    attackers |= xray_update(pos, occ, from, to);
-    attackers &= occ;
+    let diagonal = pos.pieces[PieceType::Bishop.index()] | pos.pieces[PieceType::Queen.index()];
+    let straight = pos.pieces[PieceType::Rook.index()] | pos.pieces[PieceType::Queen.index()];
+    // Both colours at once: each slider lookup is needed only once per occupancy.
+    // Removing a piece can only reveal sliders behind it; leapers never appear.
+    let mut attackers = ((pawn_attacks(Color::Black, to) & pos.colors[Color::White.index()]
+        | pawn_attacks(Color::White, to) & pos.colors[Color::Black.index()])
+        & pos.pieces[PieceType::Pawn.index()]
+        | knight_attacks(to) & pos.pieces[PieceType::Knight.index()]
+        | king_attacks(to) & pos.pieces[PieceType::King.index()]
+        | bishop_attacks(to, occ) & diagonal
+        | rook_attacks(to, occ) & straight)
+        & occ;
 
     let mut side = us.flip();
     loop {
@@ -89,17 +86,11 @@ pub fn see_ge(pos: &Position, mv: Move, threshold: i32) -> bool {
         occ ^= sq.bb();
         attackers ^= sq.bb();
         if ty == PieceType::Pawn || ty == PieceType::Bishop || ty == PieceType::Queen {
-            attackers |= bishop_attacks(to, occ)
-                & (pos.pieces[PieceType::Bishop.index()] | pos.pieces[PieceType::Queen.index()])
-                & occ;
+            attackers |= bishop_attacks(to, occ) & diagonal;
         }
         if ty == PieceType::Rook || ty == PieceType::Queen {
-            attackers |= rook_attacks(to, occ)
-                & (pos.pieces[PieceType::Rook.index()] | pos.pieces[PieceType::Queen.index()])
-                & occ;
+            attackers |= rook_attacks(to, occ) & straight;
         }
-        attackers |= knight_attacks(to) & pos.pieces[PieceType::Knight.index()] & occ;
-        attackers |= king_attacks(to) & pos.pieces[PieceType::King.index()] & occ;
         attackers &= occ;
 
         score = -score - 1 - SEE_VALUE[ty.index()];
