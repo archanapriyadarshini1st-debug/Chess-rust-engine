@@ -28,3 +28,12 @@ Keeping deep entries through qsearch traffic gains strength at 10+0.1 / 16 MB.
 10+0.1, 1 thread, 16 MB, `tools/openings_book.epd`, colour-swapped pairs, fastchess 1.8.3-alpha, 18 shards of
 22 minutes, no adjudication, no early stopping, pentanomial 95%. **PASS only if lower95 > 0.** Point > 0 with
 lower95 <= 0: leave as a draft. Point <= 0: reject. Not measured here: longer time controls, larger Hash, SMP.
+
+## Result (run 52976769585, branch `vx/gate-2`, 18/18 jobs succeeded)
+vs main 99c20f7, 10+0.1: **2144 games, score 51.07%, +7.5 [+0.4, +14.5]** (pentanomial 11/176/658/210/17), 0 abnormal
+terminations. PGNs: artifacts `vx-ttcluster-0..17`. Network sha256 1f169c1c…707d. Runner CPU and binary hashes: job logs.
+
+## Decision
+**PASS** against the rule above, narrowly. Ready for review; not merged, because the author does not approve his own PR.
+Caveats: fixed length, not SPRT; one TC, 16 MB, 1 thread; SF ladder not run on this build; small effect, so a
+replication (different seeds) is reasonable before relying on the size.
