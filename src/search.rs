@@ -32,6 +32,8 @@ pub struct ThreadData {
     pub history: [[[i16; 64]; 64]; 2],
     /// Positions strictly before the current node, one per ply.
     pub hash_hist: Vec<u64>,
+    /// `go searchmoves`: the only root moves to consider (empty = all).
+    pub root_filter: Vec<Move>,
     repetition_floor: usize,
     pub pv: [[Move; MAX_PLY]; MAX_PLY],
     pub pv_len: [usize; MAX_PLY],
@@ -127,6 +129,7 @@ impl ThreadData {
             killers: [[Move::NONE; 2]; MAX_PLY],
             history: [[[0; 64]; 64]; 2],
             hash_hist: Vec::with_capacity(512),
+            root_filter: Vec::new(),
             repetition_floor: 0,
             pv: [[Move::NONE; MAX_PLY]; MAX_PLY],
             pv_len: [0; MAX_PLY],
@@ -171,6 +174,7 @@ impl ThreadData {
         self.root_depth = 0;
         self.ply_move = [Move::NONE; MAX_PLY];
         self.hash_hist.clear();
+        self.root_filter.clear();
         self.repetition_floor = 0;
     }
 
@@ -710,7 +714,7 @@ fn search(
     let mut bound = BOUND_UPPER;
 
     while let Some((mv, order)) = picker.next(pos) {
-        if mv == excluded {
+        if mv == excluded || (ply == 0 && !td.root_filter.is_empty() && !td.root_filter.contains(&mv)) {
             continue;
         }
         let is_quiet = !mv.is_capture() && !mv.is_promo();
@@ -874,8 +878,13 @@ fn search(
         return if in_check { mated_in(ply) } else { DRAW };
     }
 
+    // A root restricted by `searchmoves` says nothing about the position, so
+    // it must not reach the tables that later searches share.
+    let restricted = ply == 0 && !td.root_filter.is_empty();
+
     // learn the eval error, only when the result is not explained by a tactic
     if excluded.is_none()
+        && !restricted
         && !in_check
         && best.abs() < MATE_IN_MAX_LOCAL
         && !(bound != BOUND_UPPER && (best_move.is_capture() || best_move.is_promo()))
@@ -885,7 +894,7 @@ fn search(
         update_corr(td, pos, best - static_eval, depth);
     }
 
-    if excluded.is_none() {
+    if excluded.is_none() && !restricted {
         td.tt.store(pos.hash, best_move, to_tt(best, ply), depth, bound);
     }
     best
@@ -929,7 +938,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
     td.nodes = 0;
     td.root_nodes.iter_mut().for_each(|x| *x = 0);
     td.best = Move::NONE;
-    if use_book {
+    if use_book && td.root_filter.is_empty() {
         if let Some(mv) = crate::book::probe(pos) {
             let mut legal = [Move::NONE; MAX_MOVES];
             let n = legal_moves(pos, &mut legal);
@@ -965,7 +974,7 @@ pub fn iterative_deepening(pos: &Position, td: &mut ThreadData, use_book: bool) 
             pv: Vec::new(),
         };
     }
-    td.best = root_moves[0];
+    td.best = td.root_filter.first().copied().unwrap_or(root_moves[0]);
 
     for depth in 1..=td.time.max_depth {
         td.seldepth = 0;
@@ -1102,6 +1111,7 @@ pub fn lazy_smp(
         for h in helpers.iter_mut() {
             h.prepare(main.tt.clone(), main.time.clone());
             h.hash_hist = main.hash_hist.clone();
+            h.root_filter = main.root_filter.clone();
             h.helper = true;
             h.silent = true;
             std::thread::Builder::new()

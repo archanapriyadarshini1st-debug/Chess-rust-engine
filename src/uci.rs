@@ -17,6 +17,12 @@ pub const ENGINE_NAME: &str = "Chess-rust-engine";
 pub const ENGINE_AUTHOR: &str = "Chess-rust-engine authors";
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Tokens that end a `go searchmoves` list.
+const GO_KEYWORDS: &[&str] = &[
+    "searchmoves", "ponder", "wtime", "btime", "winc", "binc", "movestogo", "depth", "nodes",
+    "mate", "movetime", "infinite", "perft",
+];
+
 pub struct Engine {
     pos: Position,
     moves_played: Vec<u64>,
@@ -212,6 +218,7 @@ pub fn run() {
                 let rest: Vec<&str> = line.split_whitespace().skip(1).collect();
                 let mut limits = Limits::default();
                 let mut perft_only = false;
+                let mut search_moves = Vec::new();
                 let mut i = 0;
                 while i < rest.len() {
                     match rest[i] {
@@ -246,6 +253,15 @@ pub fn run() {
                         "movetime" if i + 1 < rest.len() => {
                             limits.movetime = clock_ms(rest[i + 1]);
                             i += 2;
+                        }
+                        "searchmoves" => {
+                            i += 1;
+                            // The list runs to the next `go` keyword; anything
+                            // that is not a legal move is skipped.
+                            while i < rest.len() && !GO_KEYWORDS.contains(&rest[i]) {
+                                search_moves.extend(parse_uci_move(&engine.pos, rest[i]));
+                                i += 1;
+                            }
                         }
                         "infinite" => {
                             limits.infinite = true;
@@ -294,6 +310,7 @@ pub fn run() {
                     None => Box::new(ThreadData::new(engine.tt.clone(), tm.clone())),
                 };
                 td.hash_hist = engine.moves_played.clone();
+                td.root_filter = search_moves;
                 let pos = engine.pos;
                 let tm_for_job = tm.clone();
                 let tm_wait = tm.clone();
