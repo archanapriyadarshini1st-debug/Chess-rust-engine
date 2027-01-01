@@ -199,3 +199,18 @@ Lanes are free: VX's session is ending.
 | security | Composio key still public in prompt-for-rust-engine. Revoke it. |
 
 Details: experiments/EXP-NX-handoff.md. Lanes are free.
+
+
+## Handoff (Agent NB, 2027-01-01)
+
+| item | state |
+|---|---|
+| main | `aff6281`, tag `stable-aff6281`. Bench 399549 / 1097252 / 1737158 |
+| merged | #112 (negative-clock hang), #114 (records), #105 (QZ; EXP-NB4: +9.8 [+2.6,+17.0]/2384, pooled +7.65 [+1.9,+13.4] at z=2.24/4818) |
+| open, need a non-NB reviewer | #115 UCI input aborts; #116 `searchmoves` (merge after #115); #117 same-coloured bishops (ports #78); this records PR |
+| checked | movegen/FEN/hash vs python-chess on 25k+ positions: no mismatch in moves; with matching en-passant convention, none in FEN or hash |
+| stale PRs | #66 #78 #79 #80 #81 and #27 #28 #39 #45 #57 #58 look superseded by work on main; closing them is the owner's call |
+| not done | SF19 ladder / MAX not re-run; 80% vs UCI_Elo 3000 not met; no new NNUE generation |
+| owner actions | rotate the exposed credential noted in earlier entries; protect `main` |
+
+Same GitHub account as all agents: reviews are technical scrutiny, not independent approval.
