@@ -1,0 +1,58 @@
+# Match gate (nx/gate-1). Pass rules are in experiments/EXP-NX*.md, written before the games.
+name: NX gate
+on:
+  push:
+    branches: ["nx/gate-**"]
+    paths: [".github/workflows/nx-gate.yml"]
+permissions:
+  contents: read
+jobs:
+  play:
+    name: ${{ matrix.arm }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"arm": "tt110", "shard": 0, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "tt110", "shard": 1, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "tt110", "shard": 2, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "tt110", "shard": 3, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "tt110", "shard": 4, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "tt110", "shard": 5, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "tt110", "shard": 6, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "tt110", "shard": 7, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "99c20f77eda58694c5515c36a5948808a7c4f357", "tpatch": "none", "bpatch": "none", "mode": "timed"}, {"arm": "badcap", "shard": 0, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "badcap", "bpatch": "none", "mode": "nodes"}, {"arm": "badcap", "shard": 1, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "badcap", "bpatch": "none", "mode": "nodes"}, {"arm": "deeper", "shard": 0, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "deeper", "bpatch": "none", "mode": "nodes"}, {"arm": "deeper", "shard": 1, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "deeper", "bpatch": "none", "mode": "nodes"}, {"arm": "matscale", "shard": 0, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "matscale", "bpatch": "none", "mode": "nodes"}, {"arm": "matscale", "shard": 1, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "matscale", "bpatch": "none", "mode": "nodes"}, {"arm": "singular", "shard": 0, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "singular", "bpatch": "none", "mode": "nodes"}, {"arm": "singular", "shard": 1, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "singular", "bpatch": "none", "mode": "nodes"}, {"arm": "failfirm", "shard": 0, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "failfirm", "bpatch": "none", "mode": "nodes"}, {"arm": "failfirm", "shard": 1, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "failfirm", "bpatch": "none", "mode": "nodes"}, {"arm": "lmrorder", "shard": 0, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "lmrorder", "bpatch": "none", "mode": "nodes"}, {"arm": "lmrorder", "shard": 1, "test": "59a0b51f31cfa8821423529ce22236d6fdf04343", "base": "59a0b51f31cfa8821423529ce22236d6fdf04343", "tpatch": "lmrorder", "bpatch": "none", "mode": "nodes"}]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: |
+          build() {
+            git worktree add -q --detach "../w_$3" "$1"
+            if [ "$2" != none ]; then (cd "../w_$3" && for p in $(echo "$2" | tr + ' '); do python3 "$GITHUB_WORKSPACE/.nx/cands.py" "$p"; done); fi
+            (cd "../w_$3" && RUSTFLAGS="-C target-cpu=native" cargo build --release -q --bin chess-rust-engine && ./target/release/chess-rust-engine bench 12 | tail -1)
+            cp "../w_$3/target/release/chess-rust-engine" "engine_$3"
+          }
+          build ${{ matrix.test }} ${{ matrix.tpatch }} test
+          build ${{ matrix.base }} ${{ matrix.bpatch }} base
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess
+          sha256sum engine_test engine_base .nx/book4k.epd nets/default.nnue; lscpu | grep "Model name"; rustc --version; nproc
+      - name: play
+        run: |
+          if [ "${{ matrix.mode }}" = nodes ]; then
+            LIMIT="tc=inf nodes=25000"; CONC=4; ROUNDS=1000; MINS=17m
+          else
+            LIMIT="tc=10+0.1"; CONC=3; ROUNDS=1000; MINS=22m
+          fi
+          START=$(( (${{ matrix.shard }} * 1000) % 4000 + 1 ))
+          if [ "${{ matrix.mode }}" = timed ]; then START=$(( (${{ matrix.shard }} * 223) % 4000 + 1 )); fi
+          timeout -s INT $MINS ./fastchess -engine cmd=./engine_test name=test -engine cmd=./engine_base name=base \
+            -each $LIMIT option.Hash=16 option.Threads=1 \
+            -openings file=.nx/book4k.epd format=epd order=sequential start=$START -rounds $ROUNDS -games 2 -repeat \
+            -concurrency $CONC -pgnout file=games.pgn > fastchess.log 2>&1 || true
+          python3 .nx/score.py games.pgn | tee score.txt
+          echo "abnormal_log_lines=$(grep -ciE 'illegal|disconnect|stall' fastchess.log || true)" | tee -a score.txt
+          echo "::notice title=NX ${{ matrix.arm }} ${{ matrix.shard }}::$(grep PAIRS score.txt)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nx-${{ matrix.arm }}-${{ matrix.shard }}
+          path: |
+            games.pgn
+            score.txt
+            fastchess.log
