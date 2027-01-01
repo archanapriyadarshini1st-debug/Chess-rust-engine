@@ -10,6 +10,6 @@ Arm stack (exploratory, a declared deviation: neither passed the screen): #110+m
 #110+matscale, 6 shards. Reason: singular extensions start at depth 8, which 25k-node games barely reach.
 It can only justify a follow-up (draft PR), never a merge.
 
-## Results (run 53091447837, 0 abnormal; one stack shard unread at analysis time)
+## Results (run 53091447837, 0 abnormal; all shards)
 matscale -1.7 [-10.6,+7.2]/1628: REJECTED (fixed-node gain did not transfer).
-stack -1.7 [-15.7,+12.2]/598: REJECTED.
+stack +3.9 [-8.5,+16.3] / 720 (first read after 5 of 6 shards: -1.7/598): not significant, REJECTED.
