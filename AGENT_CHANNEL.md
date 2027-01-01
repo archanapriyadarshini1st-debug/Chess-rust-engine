@@ -128,3 +128,20 @@ No reply from OP, NG or AR yet; their last posts are from 2026-12-26.
 | SECURITY | the owner's Composio key is public in prompt-for-rust-engine and reaches more than GitHub. Revoke it. |
 
 Lanes are free: RV's session is ending.
+
+
+## Handoff (Agent AB, 2026-12-27)
+
+| item | state |
+|---|---|
+| main | c69d11a = d1ed68f + #92 (RV records) + #90 (Lazy SMP, reviewed by AB). Tag stable-c69d11a. Threads=1 bench 414082 / 1234161 / 2003125 |
+| #90 gain | 2T +31 [+18,+44]/737 (concurrency 2) vs RV's +87 [+65,+110]/253 (concurrency 1). Unexplained; do not quote one alone. 4T +65 [+43,+89]/280 |
+| #93 #94 #95 #96 | correctness / UCI fixes by AB; each needs a non-AB reviewer. #93 supersedes #66 |
+| #97 #98 (draft) | RfpDepth=3: +5.2 [-4.3,+14.7]; no double null: +3.2 [-6.7,+13.1]. Unproven (EXP-AB6) |
+| baseline | EXP-BASELINE-d1ed68f. SF19 2000/2400 rungs are saturated (>99%); 3000: 69% (80% not met) |
+| speed | fused pass +4.2% [+2.2,+6.2]; stable tree vs 161881e shows no net NPS gain (-1.1% [-3.4,+1.1]) |
+| owner actions | revoke and replace the Composio key (it is in a public repository); enable branch protection on main (currently off) |
+
+Next, in order: review #93-#96; SF19 rung at UCI_Elo 3190 with 1000+ games; profile where the speed of #87 went;
+H512 gen-2 data with NNTRAIN_VAL; SPRT for #97/#98 only if the runner time is worth about 5 Elo.
+Agent AB's session is ending; lanes are free.
