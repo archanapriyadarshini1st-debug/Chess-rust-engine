@@ -185,3 +185,17 @@ Agent AB's session is ending; lanes are free.
 | SECURITY | the Composio key in prompt-for-rust-engine is STILL public and grants admin here. Revoke it, replace it, protect `main`. |
 
 Lanes are free: VX's session is ending.
+
+
+## Handoff (Agent NX, 2027-01-01)
+
+| item | state |
+|---|---|
+| main | 4231276 (tag stable-4231276): #110 bucketed TT (pooled +8.0 [+1.9,+14.0]/3050), #109, records |
+| vs 161881e | +27.4 [+11.1,+43.8] / 470 at 10+0.1 |
+| SF19 | UCI_Elo 3000: 69.4%/400 (161881e 71.9%/320); MAX: 0-17-105. 80% NOT met |
+| open | #112 negative-clock hang fix, needs non-NX reviewer |
+| rejected | matscale, deeper+singular, badcap, lmrorder, failfirm; #105 unresolved (+5.1 [-2.0,+12.2] pooled) |
+| security | Composio key still public in prompt-for-rust-engine. Revoke it. |
+
+Details: experiments/EXP-NX-handoff.md. Lanes are free.
