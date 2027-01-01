@@ -17,6 +17,12 @@ pub const ENGINE_NAME: &str = "Chess-rust-engine";
 pub const ENGINE_AUTHOR: &str = "Chess-rust-engine authors";
 pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Tokens that end a `go searchmoves` list.
+const GO_KEYWORDS: &[&str] = &[
+    "searchmoves", "ponder", "wtime", "btime", "winc", "binc", "movestogo", "depth", "nodes",
+    "mate", "movetime", "infinite", "perft",
+];
+
 pub struct Engine {
     pos: Position,
     moves_played: Vec<u64>,
@@ -44,11 +50,15 @@ impl Engine {
 
     fn apply_uci_moves(&mut self, moves: &[&str]) {
         for tok in moves {
-            if let Some(mv) = parse_uci_move(&self.pos, tok) {
-                // Search pushes the root itself; store only its predecessors.
-                self.moves_played.push(self.pos.hash);
-                self.pos.make(mv);
-            }
+            // Moves after a bad one belong to a different game; stop there
+            // instead of applying them to the wrong position.
+            let Some(mv) = parse_uci_move(&self.pos, tok) else {
+                println!("info string illegal move ignored, with all after it: {tok}");
+                break;
+            };
+            // Search pushes the root itself; store only its predecessors.
+            self.moves_played.push(self.pos.hash);
+            self.pos.make(mv);
         }
     }
 }
@@ -117,7 +127,12 @@ pub fn run() {
                 let toks: Vec<&str> = line.split_whitespace().collect();
                 // setoption name Hash value 128
                 if let Some(name_i) = toks.iter().position(|&t| t == "name") {
-                    let value_i = toks.iter().position(|&t| t == "value");
+                    // Only a `value` after `name` separates the two; one before
+                    // it used to produce an inverted slice and abort.
+                    let value_i = toks[name_i + 1..]
+                        .iter()
+                        .position(|&t| t == "value")
+                        .map(|i| name_i + 1 + i);
                     let name = if let Some(v) = value_i {
                         toks[name_i + 1..v].join(" ")
                     } else {
@@ -202,6 +217,8 @@ pub fn run() {
                 wait_search(&mut search_job);
                 let rest: Vec<&str> = line.split_whitespace().skip(1).collect();
                 let mut limits = Limits::default();
+                let mut perft_only = false;
+                let mut search_moves = Vec::new();
                 let mut i = 0;
                 while i < rest.len() {
                     match rest[i] {
@@ -237,6 +254,15 @@ pub fn run() {
                             limits.movetime = clock_ms(rest[i + 1]);
                             i += 2;
                         }
+                        "searchmoves" => {
+                            i += 1;
+                            // The list runs to the next `go` keyword; anything
+                            // that is not a legal move is skipped.
+                            while i < rest.len() && !GO_KEYWORDS.contains(&rest[i]) {
+                                search_moves.extend(parse_uci_move(&engine.pos, rest[i]));
+                                i += 1;
+                            }
+                        }
                         "infinite" => {
                             limits.infinite = true;
                             i += 1;
@@ -254,12 +280,14 @@ pub fn run() {
                                 n as f64 / ms as f64 / 1000.0
                             );
                             i = rest.len();
-                            limits.depth = Some(0);
+                            perft_only = true;
                         }
                         _ => i += 1,
                     }
                 }
-                if limits.depth == Some(0) {
+                // Every real `go` must be answered, so `depth 0` searches depth 1.
+                limits.depth = limits.depth.map(|d| d.max(1));
+                if perft_only {
                     let _ = stdout.flush();
                     continue;
                 }
@@ -282,6 +310,7 @@ pub fn run() {
                     None => Box::new(ThreadData::new(engine.tt.clone(), tm.clone())),
                 };
                 td.hash_hist = engine.moves_played.clone();
+                td.root_filter = search_moves;
                 let pos = engine.pos;
                 let tm_for_job = tm.clone();
                 let tm_wait = tm.clone();
