@@ -443,12 +443,21 @@ fn qsearch(pos: &Position, td: &mut ThreadData, mut alpha: i32, beta: i32, ply: 
             }
         }
     }
-    let stand = if in_check {
+    let mut stand = if in_check {
         -INF
     } else {
         corrected_eval(td, pos)
     };
     if !in_check {
+        // A TT bound on the right side of the static eval is a better estimate of it.
+        if let Some((_, s, _, b)) = td.tt.probe(pos.hash) {
+            let ts = from_tt(s, ply);
+            if ts.abs() < MATE_IN_MAX_LOCAL
+                && (b == BOUND_EXACT || (b == BOUND_LOWER && ts > stand) || (b == BOUND_UPPER && ts < stand))
+            {
+                stand = ts;
+            }
+        }
         if stand >= beta {
             return stand;
         }
