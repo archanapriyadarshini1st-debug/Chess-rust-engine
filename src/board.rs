@@ -493,7 +493,8 @@ impl Position {
 /// Map a UCI move string onto a generated legal move (needed for flags).
 pub fn parse_uci_move(pos: &Position, token: &str) -> Option<Move> {
     let b = token.as_bytes();
-    if b.len() < 4 {
+    // Byte slicing below must not split a multi-byte character (abort).
+    if b.len() < 4 || !token.is_ascii() {
         return None;
     }
     let from = Square::from_uci(&token[0..2])?;
