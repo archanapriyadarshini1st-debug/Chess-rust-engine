@@ -483,10 +483,15 @@ impl Position {
         if pawns_rooks_queens != 0 {
             return false;
         }
-        let minors =
-            (self.pieces[PieceType::Knight.index()] | self.pieces[PieceType::Bishop.index()])
-                .count_ones();
-        minors <= 1
+        let knights = self.pieces[PieceType::Knight.index()];
+        let bishops = self.pieces[PieceType::Bishop.index()];
+        if knights != 0 {
+            return bishops == 0 && knights.count_ones() == 1;
+        }
+        // Bishops of either side that all stand on one square colour can never
+        // give mate, however many there are. Covers bare kings too.
+        const DARK: u64 = 0xaa55_aa55_aa55_aa55; // a1 is bit 0
+        bishops & DARK == 0 || bishops & !DARK == 0
     }
 }
 
