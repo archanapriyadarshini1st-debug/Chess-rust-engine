@@ -1,0 +1,68 @@
+# Match gate (nx/gate-3). Pass rules are in experiments/EXP-NX*.md, written before the games.
+name: NX gate
+on:
+  push:
+    branches: ["nx/gate-**"]
+    paths: [".github/workflows/nx-gate.yml"]
+permissions:
+  contents: read
+jobs:
+  play:
+    name: ${{ matrix.arm }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"arm": "sf3000-main", "shard": 0, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "sf3000-main", "shard": 1, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "sf3000-main", "shard": 2, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "sf3000-main", "shard": 3, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "sf3000-old", "shard": 0, "test": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "sf3000-old", "shard": 1, "test": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "sf3000-old", "shard": 2, "test": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "sf3000-old", "shard": 3, "test": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "elo3000"}, {"arm": "head", "shard": 0, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "head", "shard": 1, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "head", "shard": 2, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "head", "shard": 3, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "161881ecf942241d54ef4674d3f0bde8b32b2ebc", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "sfmax", "shard": 0, "test": "53378c081c4431ec24cf6b7925da223808feef4f", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "max"}, {"arm": "qsstand", "shard": 0, "test": "4ca97b1131a02000a3d99554fcd2637144324eab", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "qsstand", "shard": 1, "test": "4ca97b1131a02000a3d99554fcd2637144324eab", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "qsstand", "shard": 2, "test": "4ca97b1131a02000a3d99554fcd2637144324eab", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "qsstand", "shard": 3, "test": "4ca97b1131a02000a3d99554fcd2637144324eab", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "qsstand", "shard": 4, "test": "4ca97b1131a02000a3d99554fcd2637144324eab", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "qsstand", "shard": 5, "test": "4ca97b1131a02000a3d99554fcd2637144324eab", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}, {"arm": "qsstand", "shard": 6, "test": "4ca97b1131a02000a3d99554fcd2637144324eab", "base": "53378c081c4431ec24cf6b7925da223808feef4f", "tpatch": "none", "bpatch": "none", "mode": "timed", "sf": "none"}]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: |
+          build() {
+            git worktree add -q --detach "../w_$3" "$1"
+            if [ "$2" != none ]; then (cd "../w_$3" && for p in $(echo "$2" | tr + ' '); do python3 "$GITHUB_WORKSPACE/.nx/cands.py" "$p"; done); fi
+            (cd "../w_$3" && RUSTFLAGS="-C target-cpu=native" cargo build --release -q --bin chess-rust-engine && ./target/release/chess-rust-engine bench 12 | tail -1)
+            cp "../w_$3/target/release/chess-rust-engine" "engine_$3"
+          }
+          build ${{ matrix.test }} ${{ matrix.tpatch }} test
+          build ${{ matrix.base }} ${{ matrix.bpatch }} base
+          if [ "${{ matrix.sf }}" != none ]; then
+            curl -fsSL --retry 3 -o sf.tar.gz https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-linux-x86-64-universal.tar.gz
+            mkdir sfd && tar -xzf sf.tar.gz -C sfd
+            cp "$(find sfd -type f -name 'stockfish*' -perm -u+x | head -1)" stockfish; sha256sum stockfish
+          fi
+          mkdir fc && curl -fsSL --retry 3 https://github.com/Disservin/fastchess/releases/download/v1.8.3-alpha/fastchess-linux-x86-64.tar | tar x -C fc
+          cp "$(find fc -type f -name fastchess | head -1)" fastchess; chmod +x fastchess
+          sha256sum engine_test engine_base .nx/book4k.epd nets/default.nnue; lscpu | grep "Model name"; rustc --version; nproc
+      - name: play
+        run: |
+          if [ "${{ matrix.mode }}" = nodes ]; then
+            LIMIT="tc=inf nodes=25000"; CONC=4; ROUNDS=1000; MINS=17m
+          else
+            LIMIT="tc=10+0.1"; CONC=3; ROUNDS=1000; MINS=22m
+          fi
+          START=$(( (${{ matrix.shard }} * 1000) % 4000 + 1 ))
+          if [ "${{ matrix.mode }}" = timed ]; then START=$(( (${{ matrix.shard }} * 223) % 4000 + 1 )); fi
+          OPP="cmd=./engine_base name=base"
+          case "${{ matrix.sf }}" in
+            elo3000) OPP="cmd=./stockfish name=base option.UCI_LimitStrength=true option.UCI_Elo=3000" ;;
+            max) OPP="cmd=./stockfish name=base" ;;
+          esac
+          timeout -s INT $MINS ./fastchess -engine cmd=./engine_test name=test -engine $OPP \
+            -each $LIMIT option.Hash=16 option.Threads=1 \
+            -openings file=.nx/book4k.epd format=epd order=sequential start=$START -rounds $ROUNDS -games 2 -repeat \
+            -concurrency $CONC -pgnout file=games.pgn > fastchess.log 2>&1 || true
+          python3 .nx/score.py games.pgn | tee score.txt
+          echo "abnormal_log_lines=$(grep -ciE 'illegal|disconnect|stall' fastchess.log || true)" | tee -a score.txt
+          echo "::notice title=NX ${{ matrix.arm }} ${{ matrix.shard }}::$(grep PAIRS score.txt)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nx-${{ matrix.arm }}-${{ matrix.shard }}
+          path: |
+            games.pgn
+            score.txt
+            fastchess.log
