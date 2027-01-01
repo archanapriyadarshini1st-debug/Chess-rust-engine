@@ -53,6 +53,13 @@ impl Engine {
     }
 }
 
+/// A clock value from `go`. Some GUIs report a negative remaining time once a
+/// flag has fallen; that means "no time left", not "no clock" (which would make
+/// the search run until `stop`).
+fn clock_ms(s: &str) -> Option<u64> {
+    s.parse::<i64>().ok().map(|v| v.max(0) as u64)
+}
+
 pub fn run() {
     let mut engine = Engine::new();
     let stdin = io::stdin();
@@ -199,11 +206,11 @@ pub fn run() {
                 while i < rest.len() {
                     match rest[i] {
                         "wtime" if i + 1 < rest.len() => {
-                            limits.wtime = rest[i + 1].parse().ok();
+                            limits.wtime = clock_ms(rest[i + 1]);
                             i += 2;
                         }
                         "btime" if i + 1 < rest.len() => {
-                            limits.btime = rest[i + 1].parse().ok();
+                            limits.btime = clock_ms(rest[i + 1]);
                             i += 2;
                         }
                         "winc" if i + 1 < rest.len() => {
@@ -227,7 +234,7 @@ pub fn run() {
                             i += 2;
                         }
                         "movetime" if i + 1 < rest.len() => {
-                            limits.movetime = rest[i + 1].parse().ok();
+                            limits.movetime = clock_ms(rest[i + 1]);
                             i += 2;
                         }
                         "infinite" => {
